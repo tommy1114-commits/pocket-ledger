@@ -37,6 +37,6 @@ GitHub Pages 提供完整前端。Google 登入後，瀏覽器透過 Apps Script
 - 尚未連接帳本 → 確認上傳的是填好資料的 config.js。
 - 來源不符 → 核對 OAuth 用戶端的 JavaScript 來源。不要直接雙擊本機 HTML 登入。
 - 403 → 核對登入帳號、測試使用者、標準 Cloud 專案、API 啟用狀態及全部授權範圍。404 → 核對 API 執行檔部署 ID。
-- 登入過期 → 重新登入後再操作。權杖僅保存在目前網頁記憶體，重新整理後要再次登入。若儲存時網路中斷，請先核對流水帳再重試。
+- 預設勾選「在此裝置記住 Google 帳號」。前端會額外請求 openid，僅在此瀏覽器儲存帳號識別碼（sub）作為 Google 登入提示。重開後點「使用上次的 Google 帳號登入」，Google 仍可能要求驗證。取消勾選或登出會清除識別碼。權杖只存在頁面記憶體。若儲存時網路中斷，請先核對流水帳再重試。
 
 [Google 官方執行指南](https://developers.google.com/apps-script/api/how-tos/execute) · [切換 Cloud 專案](https://developers.google.com/apps-script/guides/cloud-platform-projects) · [API 參數](https://developers.google.com/apps-script/api/reference/rest/v1/scripts/run)

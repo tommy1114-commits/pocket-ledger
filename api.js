@@ -7,6 +7,28 @@ const ledgerApi = (() => {
   const status = document.querySelector('#connection');
   const loaded = new Set();
   let token = '', expires = 0, started = false, voice = '';
+  const remember = document.querySelector('#remember');
+  const accountKey = 'ledger.account:' + config.clientId + ':' + config.deploymentId;
+  let hint = '', pendingAccount = '';
+  try {
+    const saved = localStorage.getItem(accountKey);
+    hint = saved || '';
+    remember.checked = saved !== '';
+  } catch { remember.checked = false; remember.disabled = true; }
+
+  function updateButton() {
+    button.textContent = hint ? '使用上次的 Google 帳號登入' : '使用 Google 登入';
+  }
+  function rememberAccount(id) {
+    hint = id;
+    try {
+      if (id || !remember.checked) localStorage.setItem(accountKey, id);
+      else localStorage.removeItem(accountKey);
+    } catch { remember.checked = false; remember.disabled = true; }
+    updateButton();
+  }
+  remember.onchange = () => rememberAccount('');
+
   function readShortcut() {
     if (!location.hash.startsWith('#voice=')) return;
     voice = location.hash.slice(1);
@@ -16,6 +38,8 @@ const ledgerApi = (() => {
   function ready(part) {
     if (part) loaded.add(part);
     if (token && loaded.size === 2) {
+      if (pendingAccount && remember.checked) rememberAccount(pendingAccount);
+      pendingAccount = '';
       access.hidden = true;
       ledger.hidden = false;
       if (voice) {
@@ -30,6 +54,7 @@ const ledgerApi = (() => {
 
   function promptLogin(message) {
     token = '';
+    pendingAccount = '';
     ledger.hidden = true;
     access.hidden = false;
     status.textContent = message;
@@ -90,6 +115,7 @@ const ledgerApi = (() => {
   document.querySelector('#logout').onclick = () => {
     if (!confirm('登出會清除未儲存的表單，確定要登出嗎？')) return;
     token = '';
+    rememberAccount('');
     location.reload();
   };
   if (!config.clientId?.endsWith('.apps.googleusercontent.com') ||
@@ -100,30 +126,47 @@ const ledgerApi = (() => {
     status.textContent = '無法載入 Google 登入服務，請確認網路和瀏覽器設定後重新整理。';
   } else {
     const oauth = google.accounts.oauth2;
-    const client = oauth.initTokenClient({
-      client_id:config.clientId, scope:config.scopes.join(' '),
-      include_granted_scopes:false,
-      error_callback:() => promptLogin('登入視窗已關閉或遭封鎖，請允許彈出視窗後重試。'),
-      callback:result => {
-        if (!result.access_token || !oauth.hasGrantedAllScopes(result, ...config.scopes)) {
-          promptLogin('尚未完成帳本所需的授權，請重新登入。');
-          return;
+    updateButton();
+    if (hint) status.textContent = '取消勾選即可忘記帳號，改用其他帳號登入。';
+    function createClient() {
+      const saveAccount = remember.checked;
+      return oauth.initTokenClient({
+        client_id:config.clientId,
+        scope:saveAccount ? [...config.scopes, 'openid'].join(' ') : config.scopes.join(' '),
+        login_hint:hint || undefined,
+        prompt:hint ? '' : 'select_account',
+        include_granted_scopes:false,
+        error_callback:() => promptLogin('登入視窗已關閉或遭封鎖，請允許彈出視窗後重試。'),
+        callback:async result => {
+          if (!result.access_token || !oauth.hasGrantedAllScopes(result, ...config.scopes)) {
+            promptLogin('尚未完成帳本所需的授權，請重新登入。');
+            return;
+          }
+          expires = Date.now() + (Number(result.expires_in || 3600) - 30) * 1000;
+          status.textContent = '正在讀取帳戶與分類…';
+          if (saveAccount) {
+            try {
+              const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+                headers:{Authorization:'Bearer ' + result.access_token},
+                signal:AbortSignal.timeout(5000)
+              });
+              const id = response.ok && (await response.json()).sub;
+              if (id && typeof id === 'string' && remember.checked) pendingAccount = id;
+            } catch { /* Reading the account hint is optional. */ }
+          }
+          token = result.access_token;
+          if (started && loaded.size === 2) return ready();
+          loaded.clear();
+          started = true;
+          startLedger();
         }
-        token = result.access_token;
-        expires = Date.now() + (Number(result.expires_in || 3600) - 30) * 1000;
-        status.textContent = '正在讀取帳戶與分類…';
-        if (started && loaded.size === 2) return ready();
-        loaded.clear();
-        started = true;
-        startLedger();
-
-      }
-    });
+      });
+    }
     button.disabled = false;
     button.onclick = () => {
       button.disabled = true;
       status.textContent = '請在 Google 視窗完成登入。';
-      try { client.requestAccessToken(); }
+      try { createClient().requestAccessToken(); }
       catch { promptLogin('登入失敗，請檢查 OAuth 用戶端設定。'); }
     };
   }

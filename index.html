@@ -16,6 +16,7 @@
       #access h1 { font:bold 24px system-ui; color:#233b57; margin:14px 0 }
       #access p { color:#45576c; line-height:1.65; overflow-wrap:anywhere }
       #connect { font-size:16px; background:#17579a; color:white; border:0; border-radius:10px; padding:13px 22px; cursor:pointer }
+      #access label { display:block; margin:16px 0; color:#45576c }
       #connect:disabled { opacity:.6 }
       #ledger[hidden], #access[hidden], #connect[hidden] { display:none!important }
       #logout { display:block; margin:12px auto; border:0; color:#52677e; background:transparent; padding:10px; cursor:pointer }
@@ -382,6 +383,7 @@
       <img src="./icon.png" alt="" width="72" height="72">
       <h1>記帳助手</h1>
       <p role="status" id="connection">請使用擁有帳本的 Google 帳號登入。</p>
+      <label><input type="checkbox" class="filled-in" id="remember" checked><span>在此裝置記住 Google 帳號</span></label>
       <button type="button" id="connect" disabled>使用 Google 登入</button>
       <noscript>請啟用 JavaScript 使用本服務。</noscript>
     </section>
