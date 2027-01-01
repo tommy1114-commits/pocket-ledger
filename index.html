@@ -1916,19 +1916,26 @@ function voiceParse(raw, cfg, mapping, accounts) {
     if(enabled!=='是') continue;
     if(accounts.includes(acct)) {
       add(aliases,names,acct);
-      // An enabled bank credit-card alias also accepts its spoken short form.
+      // Derive spoken variants only from configured card names. Explicit rules take priority.
       for(const name of names.split(/[、,，;；\n]/)) {
         const short=norm(name).match(/^(.{2,})信用卡$/);
-        if(short && !cfg.rows.some(r=>String(r[4]||'').split(/[、,，;；\n]/).some(w=>norm(w)===short[1]+'卡')))
-          add(aliases,short[1]+'卡',acct);
+        if(!short) continue;
+        const bank=short[1];
+        for(const key of [bank+'卡','信用卡'+bank,'信用卡卡'+bank]) {
+          if(cfg.rows.some(r=>String(r[4]||'').split(/[、,，;；\n]/).some(w=>norm(w)===key))) continue;
+          aliases.push({key,value:acct,reversedBank:key===bank+'卡'?'':bank});
+        }
       }
     }
     if(Object.prototype.hasOwnProperty.call(mapping,cat) && mapping[cat].includes(item)) add(labels,words,[cat,item]);
   }
   function find(list) {
     const hits=[];
-    for(const {key,value} of list.sort((a,b)=>b.key.length-a.key.length)) {
+    for(const {key,value,reversedBank} of list.sort((a,b)=>b.key.length-a.key.length)) {
       for(let i=s.indexOf(key);i!==-1;i=s.indexOf(key,i+key.length)) {
+        // Keep a more specific account such as 富邦數位 intact.
+        if(reversedBank && list.some(a=>a.key.length>reversedBank.length &&
+          s.startsWith(a.key,i+key.length-reversedBank.length))) continue;
         if(!hits.some(h=>i<h.end && i+key.length>h.i && (h.i!==i||h.key!==key)))
           hits.push({i,end:i+key.length,key,value});
       }
