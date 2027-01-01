@@ -1,0 +1,11 @@
+{
+  "name": "記帳助手",
+  "short_name": "記帳",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#ffffff",
+  "icons": [{"src":"./icon.png","sizes":"360x360","type":"image/png"}]
+}

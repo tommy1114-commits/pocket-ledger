@@ -1,0 +1,2132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset='UTF-8'>
+    <title>記帳助手</title>
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" href="./icon.png">
+    <link rel="apple-touch-icon" href="./icon.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <script defer src="./config.js"></script>
+    <script defer src="https://accounts.google.com/gsi/client"></script>
+    <script defer src="./api.js"></script>
+    <style>
+      #access { max-width:360px; margin:12vh auto; padding:28px 22px; text-align:center; border-radius:20px; background:white; box-shadow:0 8px 34px #16355814 }
+      #access img { border-radius:17px }
+      #access h1 { font:bold 24px system-ui; color:#233b57; margin:14px 0 }
+      #access p { color:#45576c; line-height:1.65; overflow-wrap:anywhere }
+      #connect { font-size:16px; background:#17579a; color:white; border:0; border-radius:10px; padding:13px 22px; cursor:pointer }
+      #connect:disabled { opacity:.6 }
+      #ledger[hidden], #access[hidden], #connect[hidden] { display:none!important }
+      #logout { display:block; margin:12px auto; border:0; color:#52677e; background:transparent; padding:10px; cursor:pointer }
+    </style>
+
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/css/materialize.min.css">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <style>
+      :root {
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-top: env(safe-area-inset-top, 0px);
+      }
+      body { 
+        padding: 10px; 
+        padding-top: calc(10px + var(--safe-top));
+        padding-bottom: calc(24px + var(--safe-bottom));
+        font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", "Segoe UI", Roboto, sans-serif; 
+        background-color: #f0f4f7; 
+        -webkit-tap-highlight-color: transparent;
+      }
+      .view { display: none; } 
+      .view.active { display: block; animation: fadeIn 0.25s; }
+      @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+      .card-panel { padding: 15px; border-radius: 15px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+      
+      /* 🌈 動態 Header */
+      .home-header { color: white; padding: 25px 15px; border-radius: 20px; margin-bottom: 20px; position: relative; background: linear-gradient(135deg, #4caf50, #2e7d32); }
+      .bg-sun { background: linear-gradient(135deg, #ff4d4d, #c62828) !important; } 
+      .bg-mon { background: linear-gradient(135deg, #ff9800, #ef6c00) !important; } 
+      .bg-tue { background: linear-gradient(135deg, #fdd835, #f9a825) !important; } 
+      .bg-wed { background: linear-gradient(135deg, #4caf50, #2e7d32) !important; } 
+      .bg-thu { background: linear-gradient(135deg, #2196f3, #1565c0) !important; } 
+      .bg-fri { background: linear-gradient(135deg, #3f51b5, #283593) !important; } 
+      .bg-sat { background: linear-gradient(135deg, #9c27b0, #6a1b9a) !important; } 
+      
+      .privacy-toggle { position: absolute; top: 10px; right: 15px; cursor: pointer; z-index: 5; padding: 6px; }
+
+      /* 📊 雙色時間進度比對條樣式 */
+      .budget-progress-container {
+        margin-top: 14px;
+        padding: 9px 12px 10px 12px;
+        background: rgba(0, 0, 0, 0.16);
+        border-radius: 13px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        backdrop-filter: blur(4px);
+        text-align: left;
+      }
+      .progress-block {
+        display: flex;
+        flex-direction: column;
+      }
+      .progress-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.73rem;
+        margin-bottom: 4px;
+        font-weight: 500;
+      }
+      .progress-title {
+        opacity: 0.95;
+      }
+      .progress-stats {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.71rem;
+      }
+      .pct-spent {
+        font-weight: bold;
+        color: #ffffff;
+      }
+      .divider {
+        opacity: 0.45;
+      }
+      .pct-time {
+        opacity: 0.9;
+        color: #ffcdd2;
+        font-size: 0.70rem;
+      }
+      .progress-track {
+        position: relative;
+        width: 100%;
+        height: 7px;
+        background: rgba(255, 255, 255, 0.22);
+        border-radius: 4px;
+        overflow: visible;
+      }
+      .progress-fill {
+        height: 100%;
+        border-radius: 4px;
+        transition: width 0.4s ease, background 0.3s;
+        max-width: 100%;
+      }
+      .gen-fill.safe {
+        background: linear-gradient(90deg, #42a5f5, #29b6f6);
+      }
+      .gen-fill.warn {
+        background: linear-gradient(90deg, #ffa726, #ff9800);
+      }
+      .gen-fill.danger {
+        background: linear-gradient(90deg, #ef5350, #e53935);
+      }
+      .spe-fill.safe {
+        background: linear-gradient(90deg, #ffb74d, #ffa726);
+      }
+      .spe-fill.warn {
+        background: linear-gradient(90deg, #ff7043, #f4511e);
+      }
+      .spe-fill.danger {
+        background: linear-gradient(90deg, #ef5350, #d32f2f);
+      }
+      .time-marker {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 2.5px;
+        background: #ff1744;
+        border-radius: 2px;
+        box-shadow: 0 0 5px rgba(255, 23, 68, 0.95), 0 0 1px #ffffff;
+        z-index: 2;
+        transform: translateX(-50%);
+      }
+      .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .menu-item { 
+        background: white; 
+        padding: 18px; 
+        border-radius: 15px; 
+        text-align: center; 
+        cursor: pointer; 
+        border: 1px solid #eee; 
+        user-select: none; 
+        -webkit-user-select: none;
+        transition: transform 0.1s ease, background-color 0.1s ease;
+      }
+      .menu-item:active { 
+        background-color: #f5f5f5; 
+        transform: scale(0.97);
+      }
+      .menu-item i { font-size: 2rem; color: #444; display: block; margin-bottom: 5px; }
+      .back-btn { margin-bottom: 12px; color: #2e7d32; display: flex; align-items: center; cursor: pointer; font-weight: bold; font-size: 1rem; padding: 4px 0; }
+      
+      .cur-toggle { display: flex; gap: 6px; margin: 10px 0; }
+      .cur-toggle button { flex: 1; border: 1px solid #2e7d32; background: white; color: #2e7d32; border-radius: 8px; padding: 8px 4px; font-weight: bold; cursor: pointer; font-size: 0.9rem; }
+      .cur-toggle button.active { background: #2e7d32 !important; color: white !important; }
+      
+      /* 自製穩定 Tab 按鈕（避免 Materialize JS 衝突） */
+      .custom-tabs { display: flex; background: white; border-radius: 10px; margin-bottom: 12px; height: 44px; border: 1px solid #e0e0e0; overflow: hidden; }
+      .custom-tab-btn { flex: 1; border: none; background: transparent; color: #666; font-weight: bold; font-size: 0.95rem; cursor: pointer; touch-action: manipulation; }
+      .custom-tab-btn.active { color: #2e7d32; border-bottom: 3px solid #2e7d32; background: #e8f5e9; }
+      .tab-panel { display: none; }
+      .tab-panel.active { display: block; }
+      
+      /* 🧧 農民曆與資產底部樣式 */
+      .lunar-footer { background: white; border-radius: 15px; padding: 15px; margin-top: 20px; font-size: 0.85rem; border: 1px solid #eee; color: #444; }
+      .lunar-tag { padding: 2px 6px; border-radius: 4px; font-weight: bold; margin-right: 5px; }
+      .tag-good { background: #e8f5e9; color: #2e7d32; }
+      .tag-bad { background: #ffebee; color: #c62828; }
+      
+      .secure-asset-box { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #ddd; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+      .secure-title { display: flex; align-items: flex-start; gap: 5px; color: #1565c0; font-weight: bold; font-size: 0.85rem; line-height: 1.6; overflow-wrap: anywhere; }
+      .secure-title i { font-size: 1.1rem; margin-right: 4px; }
+      .secure-val { font-weight: bold; color: #1565c0; font-size: 1.3rem; text-align: right; line-height: 1.4; overflow-wrap: anywhere; }
+      
+      .goal-asset-box { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: space-between; align-items: center; }
+      .goal-title { display: flex; align-items: center; color: #e65100; font-weight: bold; font-size: 0.85rem; }
+      .goal-title i { font-size: 1.1rem; margin-right: 4px; }
+      .goal-val { font-weight: bold; color: #e65100; font-size: 0.95rem; white-space: nowrap; }
+
+      .twd-preview { font-size: 0.85rem; color: #2e7d32; font-weight: bold; margin-top: -2px; margin-bottom: 8px; display: none; }
+      .hist-card { cursor: pointer; transition: background 0.2s, transform 0.1s; }
+      .hist-card:hover { background-color: #fafafa; }
+      .hist-card:active { transform: scale(0.99); background-color: #f0f0f0; }
+
+      /* 原生彈窗容器（防止 M.Modal 崩潰卡死） */
+      .app-modal { display: none; position: fixed; z-index: 1002; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); }
+      .app-modal.open { display: flex; align-items: center; justify-content: center; }
+      .app-modal-content { 
+        background: white; 
+        border-radius: 18px; 
+        width: 90%; 
+        max-width: 450px; 
+        max-height: 85vh; 
+        overflow-y: auto; 
+        padding: 20px; 
+        box-shadow: 0 10px 25px rgba(0,0,0,0.25); 
+      }
+      .modal-sub-dialog { z-index: 1005 !important; }
+
+      /* 🧮 計算機 (支援 iPhone / Android 底部手勢條安全距離) */
+      #calc-container { 
+        display: none; 
+        background: #fff; 
+        position: fixed; 
+        bottom: 0; 
+        left: 0; 
+        width: 100%; 
+        z-index: 1001; 
+        padding: 10px 14px calc(14px + var(--safe-bottom)) 14px; 
+        border-top-left-radius: 20px; 
+        border-top-right-radius: 20px; 
+        box-shadow: 0 -5px 15px rgba(0,0,0,0.2); 
+      }
+      .calc-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+        padding: 0 4px;
+      }
+      .calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .calc-btn { 
+        background: #f1f3f4; 
+        padding: 14px 0; 
+        text-align: center; 
+        border-radius: 10px; 
+        font-size: 1.3rem; 
+        font-weight: 500;
+        cursor: pointer; 
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+        transition: background-color 0.1s;
+      }
+      .calc-btn:active { background-color: #dadce0; }
+      .calc-done { 
+        background: #2e7d32; 
+        color: white; 
+        grid-column: span 2; 
+        font-weight: bold; 
+        text-align: center; 
+        padding: 14px 0; 
+        border-radius: 10px; 
+        font-size: 1.1rem;
+        cursor: pointer; 
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+        transition: opacity 0.1s;
+      }
+      .calc-done:active { opacity: 0.85; }
+
+      /* 表單輸入框：字體設為 16px 防止 iOS Safari 點擊時畫面被強制放大 */
+      select.browser-default { 
+        border: 1px solid #c8e6c9; 
+        border-radius: 8px; 
+        height: 42px; 
+        margin-bottom: 10px; 
+        width: 100%; 
+        background: #fff; 
+        font-size: 16px !important; 
+        padding: 0 8px;
+      }
+      input { 
+        height: 2.8rem !important; 
+        margin-bottom: 10px !important; 
+        border: 1px solid #ddd !important; 
+        border-radius: 8px !important; 
+        padding-left: 12px !important; 
+        font-size: 16px !important; 
+        box-sizing: border-box;
+      }
+      input:focus {
+        border-color: #2e7d32 !important;
+        outline: none;
+      }
+      .btn-main { width: 100%; border-radius: 25px; background: #2e7d32 !important; height: 48px; font-size: 1rem; font-weight: bold; color: white; border: none; cursor: pointer; touch-action: manipulation; }
+      .btn-main:disabled, button:disabled { opacity: 0.6 !important; cursor: not-allowed !important; pointer-events: none; }
+      *, *::before, *::after { box-sizing: border-box; }
+      #home-total { font-size: clamp(1.7rem, 7vw, 2.8rem); overflow-wrap: anywhere; }
+
+      /* 🍞 頂部優雅浮動通知 (Toast) */
+      #toast-notice {
+        position: fixed;
+        top: calc(16px + var(--safe-top));
+        left: 50%;
+        transform: translateX(-50%) translateY(-80px);
+        background: #333;
+        color: white;
+        padding: 10px 22px;
+        border-radius: 30px;
+        font-size: 0.95rem;
+        font-weight: bold;
+        z-index: 2000;
+        box-shadow: 0 6px 18px rgba(0,0,0,0.28);
+        transition: transform 0.28s cubic-bezier(0.18, 0.89, 0.32, 1.28), opacity 0.25s ease;
+        opacity: 0;
+        pointer-events: none;
+        text-align: center;
+        max-width: 90%;
+        white-space: nowrap;
+      }
+      #toast-notice.show {
+        transform: translateX(-50%) translateY(0);
+        opacity: 1;
+      }
+      #toast-notice.toast-error {
+        background: #d32f2f !important;
+      }
+      #toast-notice.toast-success {
+        background: #2e7d32 !important;
+      }
+
+      .savings-title { margin: 5px 0 15px; color: #173d2d; font-size: 1.65rem; font-weight: 750; }
+      .savings-controls { display: flex; gap: 3px; padding: 3px; background: #edf4ef; border-radius: 10px; }
+      .savings-controls button { flex: 1; padding: 7px 9px; border: 0; border-radius: 8px; background: transparent; color: #254535; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; }
+      .savings-controls button[aria-pressed="true"] { background: #225f43; color: #fff; }
+      .savings-controls button:focus-visible, .savings-chart:focus-visible { outline: 2px solid #216a41; outline-offset: 3px; }
+      .savings-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+      .savings-metric { min-width: 0; padding: 10px; border: 1px solid #deebe2; border-radius: 11px; background: #f7faf8; }
+      .savings-metric:first-child { grid-column: 1 / -1; padding: 12px; }
+      .savings-metric h3 { margin: 0; color: #294537; font-size: .79rem; font-weight: 700; line-height: 1.35; }
+      .savings-metric strong { display: block; margin: 4px 0 2px; font-size: clamp(.9rem, 4.2vw, 1.3rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .savings-metric:first-child strong { font-size: 1.68rem; }
+      .savings-metric small, .savings-notice { color: #54645b; font-size: .76rem; }
+      .savings-positive { color: #216a41; }
+      .savings-negative { color: #a43838; }
+      .savings-chart-section { margin-top: 15px; }
+      .savings-chart-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .savings-chart-heading h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+      .savings-chart { display: block; width: 100%; height: 215px; margin: 7px 0 0; cursor: pointer; }
+      .savings-chart-caption { min-height: 1.35em; margin: 2px 0 0; color: #35483f; font-size: .8rem; font-variant-numeric: tabular-nums; }
+      .asset-composition-heading { margin: 0; color: #173d2d; font-size: 1.2rem; font-weight: 750; }
+      .asset-composition-date { margin: 3px 0 12px; color: #54645b; font-size: .79rem; }
+      .asset-composition-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 10px; }
+      .asset-share { padding: 11px; border: 1px solid #dce9e1; border-radius: 11px; background: #f8fbf9; }
+      .asset-share h3 { margin: 0 0 3px; color: #294537; font-size: .92rem; font-weight: 700; }
+      .asset-share-total, .asset-share-note { margin: 0; color: #54645b; font-size: .75rem; }
+      .asset-share-body { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+      .asset-share-ring { display: grid; place-items: center; position: relative; flex: 0 0 82px; height: 82px; border-radius: 50%; background: conic-gradient(var(--asset-share-color) var(--asset-share-fill), #d9e7df 0); }
+      .asset-share-ring::before { content: ""; position: absolute; inset: 10px; border-radius: inherit; background: #f8fbf9; }
+      .asset-share-ring strong { position: relative; color: #213f32; font-size: .84rem; font-variant-numeric: tabular-nums; }
+      .asset-share-legend { display: grid; gap: 8px; min-width: 0; margin: 0; }
+      .asset-share-legend dt { color: #294537; font-size: .77rem; line-height: 1.3; }
+      .asset-share-legend dd { margin: 2px 0 0; color: #173d2d; font-size: .8rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .asset-share-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: #d9e7df; }
+      .asset-share-swatch.highlight { background: var(--asset-share-color); }
+      .asset-share-note { margin-top: 9px; }
+      .asset-status { min-height: 1.5em; color: #54645b; font-size: .85rem; }
+      .asset-privacy { margin-bottom: 8px; }
+      .asset-chart { display: block; width: 100%; max-width: 600px; height: 252px; margin: 12px auto 0; cursor: crosshair; }
+      .asset-chart-readout { max-width: 590px; margin: 10px auto 16px; padding: 9px 10px; border: 1px solid #dce6df; border-radius: 10px; background: #f7faf8; font-size: .8rem; }
+      .asset-chart-readout p { margin: 0 0 4px; color: #35483f; }
+      .asset-chart-readout strong { display: block; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+      .asset-chart-readout .cash { color: #216a41; }
+      .asset-comparison { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; color: #35483f; font-size: .8rem; }
+      .asset-comparison select { width: auto; min-width: 0; height: 34px; padding: 3px 25px 3px 8px; font: inherit; color: inherit; }
+      .asset-table { font-size: .85rem; font-variant-numeric: tabular-nums; }
+      .asset-table th, .asset-table td { padding: 8px 3px; }
+      .asset-month-start td { border-top: 2px solid #d7e2da; }
+      .asset-delta { display: block; font-size: .75rem; color: #54645b; }
+      .asset-delta.up { color: #226539; }
+      .asset-delta.down { color: #a42e2e; }
+      .asset-menu { grid-column: 1 / -1; width: 100%; border: 0; font: inherit; }
+      #view-assets [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <section id="access">
+      <img src="./icon.png" alt="" width="72" height="72">
+      <h1>記帳助手</h1>
+      <p role="status" id="connection">請使用擁有帳本的 Google 帳號登入。</p>
+      <button type="button" id="connect" disabled>使用 Google 登入</button>
+      <noscript>請啟用 JavaScript 使用本服務。</noscript>
+    </section>
+    <div id="ledger" hidden>
+
+
+    <!-- 🍞 浮動通知容器 -->
+    <div id="toast-notice"></div>
+
+    <!-- 🏠 1. 首頁 -->
+    <div id="view-home" class="view active">
+      <div id="main-header" class="home-header center">
+        <div class="privacy-toggle" onclick="togglePrivacy()"><i id="privacy-icon" class="material-icons">visibility_off</i></div>
+        <div id="live-time" style="font-size:0.8rem; opacity:0.9; margin-bottom:8px; font-weight:500;">時間載入中...</div>
+        <small style="opacity:0.8">現金總資產</small>
+        <h4 id="home-total">******</h4>
+        <div style="display:flex; justify-content:space-around; margin-top:15px; font-size:0.85rem;">
+          <div>🍱 今日一般剩餘<br><b id="h-gen">******</b></div>
+          <div>🎁 特支本月剩餘<br><b id="h-spe">******</b></div>
+        </div>
+
+        <!-- 📊 雙色時間進度比對條 -->
+        <div class="budget-progress-container">
+          <!-- 一般花費進度條 -->
+          <div class="progress-block">
+            <div class="progress-header">
+              <span class="progress-title">🍱 一般花費</span>
+              <div class="progress-stats">
+                <span class="pct-spent" id="gen-spent-text">0.0%</span>
+                <span class="divider">/</span>
+                <span class="pct-time" id="gen-time-text">時間 0.0%</span>
+              </div>
+            </div>
+            <div class="progress-track" title="紅線為今日時間進度基準線">
+              <div id="gen-progress-fill" class="progress-fill gen-fill safe" style="width: 0%;"></div>
+              <div id="gen-time-marker" class="time-marker" style="left: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- 特支費進度條 -->
+          <div class="progress-block" style="margin-top: 8px;">
+            <div class="progress-header">
+              <span class="progress-title">🎁 特支花費</span>
+              <div class="progress-stats">
+                <span class="pct-spent" id="spe-spent-text">0.0%</span>
+                <span class="divider">/</span>
+                <span class="pct-time" id="spe-time-text">時間 0.0%</span>
+              </div>
+            </div>
+            <div class="progress-track" title="紅線為今日時間進度基準線">
+              <div id="spe-progress-fill" class="progress-fill spe-fill safe" style="width: 0%;"></div>
+              <div id="spe-time-marker" class="time-marker" style="left: 0%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="menu-grid">
+        <div class="menu-item" onclick="switchView('view-record')"><i class="material-icons">add_circle</i><b>我要記帳</b></div>
+        <div class="menu-item" onclick="openHistory()"><i class="material-icons">history</i><b>歷史紀錄</b></div>
+        <div class="menu-item" onclick="openBal()"><i class="material-icons">account_balance_wallet</i><b>資產明細</b></div>
+        <div class="menu-item" onclick="refreshHome()"><i class="material-icons">refresh</i><b>重新整理</b></div>
+        <button type="button" class="menu-item asset-menu" onclick="openAssetTrend()"><i class="material-icons">show_chart</i><b>每月總資產</b></button>
+      </div>
+
+      <div class="lunar-footer" data-version="wan-v4">
+
+        <div id="lunar-info" style="color:#2e7d32; font-weight:bold; font-size:0.9rem; margin-bottom:4px;">💡 開源節流，區別消費之想要與需要</div>
+
+        <div style="font-size:11px;color:#888;margin-bottom:8px;">顯示版本：萬單位 v4 — 07:25</div>
+        
+        <div class="secure-asset-box">
+          <span class="secure-title"><i class="material-icons">shield</i><span id="secure-title-text">保底總資產 (預扣專款基金)</span></span>
+          <span id="secure-total-val" class="secure-val">******</span>
+        </div>
+
+        <div class="goal-asset-box">
+          <span class="goal-title"><i class="material-icons">track_changes</i>當月保底存錢目標</span>
+          <span id="savings-goal-val" class="goal-val">******</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 💸 2. 記帳頁 -->
+    <div id="view-record" class="view">
+      <div class="back-btn" onclick="switchView('view-home')"><i class="material-icons">chevron_left</i>返回</div>
+      
+      <section id="voice-box" style="background:#eff8f5;border:1px solid #b8ded5;border-radius:16px;padding:14px;margin:10px 0;color:#104c47;text-align:left">
+  <label for="voice-line" style="font-weight:700;color:#104c47;font-size:16px">語音快速記帳</label>
+  <div style="display:flex;gap:8px;margin:9px 0">
+    <input type="text" id="voice-line" maxlength="180" class="browser-default" placeholder="午餐 120 元現金" autocomplete="off" style="font-size:16px;min-width:0;flex:1;height:44px;margin:0;border-radius:10px;border:1px solid #82b7aa;background:white;color:#14334b;padding:0 9px;box-sizing:border-box">
+    <button type="button" id="voice-go" style="border:0;border-radius:10px;background:#086357;color:white;font-weight:bold;padding:0 14px;height:44px">帶入</button>
+  </div>
+  <div id="voice-result" aria-live="polite" style="font-size:14px;line-height:1.55;overflow-wrap:anywhere">點輸入框，用鍵盤麥克風說一筆，再按「帶入」。</div>
+  <details style="margin-top:7px;font-size:13px"><summary>說法範例與 Siri 設定</summary>
+    <p>昨天剪頭髮七百元現金<br>薪資四萬元入帳薪資帳戶<br>薪資帳戶轉一千元到數位帳戶</p>
+    <p>在 iPhone 捷徑加入「聽寫文字」→「URL 編碼」→「文字」→「打開 URL」。文字內容貼上以下前綴，緊接 URL 編碼結果。取名「幫我記帳」。</p>
+    <input id="voice-link" readonly aria-label="捷徑網址前綴" onclick="this.select()" class="browser-default" style="width:100%;font-size:16px" placeholder="請從網頁版開啟">
+  </details>
+  <details style="margin-top:8px;font-size:14px"><summary>iPhone 主畫面圖示</summary>
+    <img src="./icon.png" alt="記帳圖示" width="112" height="112" style="display:block;border-radius:24px;margin:12px auto">
+    <p>長按圖片儲存至照片。在「捷徑」新增「打開 URL」，填入下方網址。選「加入主畫面」，點圖示選取這張照片，名稱填「記帳」。</p>
+    <input id="home-link" readonly aria-label="記帳網址" onclick="this.select()" class="browser-default" style="width:100%;font-size:16px">
+  </details>
+  <details id="learn-list" style="margin-top:8px;font-size:14px"><summary>已記住的商品分類</summary>
+    <div id="learn-rows" style="margin-top:8px;overflow-wrap:anywhere"></div>
+  </details>
+</section>
+
+      <div class="custom-tabs">
+        <button class="custom-tab-btn active" onclick="switchTab('exp', this)">支出</button>
+        <button class="custom-tab-btn" onclick="switchTab('inc', this)">收入</button>
+        <button class="custom-tab-btn" onclick="switchTab('tra', this)">轉帳</button>
+      </div>
+
+      <div id="tab-exp" class="tab-panel active card-panel white">
+        <div class="cur-toggle">
+          <button id="exp-twd" class="active" onclick="setCur('exp','TWD')">🇹🇼 TWD</button>
+          <button id="exp-usd" onclick="setCur('exp','USD')">🇺🇸 USD</button>
+          <button id="exp-jpy" onclick="setCur('exp','JPY')">🇯🇵 JPY</button>
+        </div>
+        <input type="date" id="date" class="browser-default">
+        
+        <select id="cat" class="browser-default" onchange="sync()"></select>
+        <select id="sub" class="browser-default"></select>
+<div id="learn-panel" hidden style="margin:0 0 12px;padding:12px;background:#eef8f4;border-radius:12px;color:#15493e;text-align:left">
+  <label style="color:#15493e"><input id="learn-on" type="checkbox" class="filled-in" checked><span>記住這個商品的分類</span></label>
+  <input class="browser-default" id="learn-item" placeholder="填入商品名稱，例如收納袋" maxlength="24" aria-label="要記住的商品名稱" style="width:100%;margin-top:8px">
+  <div id="learn-hint" style="font-size:13px" aria-live="polite"></div>
+</div>
+
+        <select id="acc" class="browser-default acc-list"></select>
+        
+        <input type="text" id="amt" placeholder="金額 (點此輸入)" readonly onclick="openCalc('amt')">
+        <div id="exp-twd-preview" class="twd-preview">✨ 折合台幣約：NT$ <span id="exp-calc-val">0</span></div>
+
+        <input type="text" id="note" placeholder="備註...">
+        <button id="btn-save-exp" class="btn-main" onclick="saveExp()">儲存支出</button>
+      </div>
+
+      <div id="tab-inc" class="tab-panel card-panel white">
+        <div class="cur-toggle">
+          <button id="inc-twd" class="active" onclick="setCur('inc','TWD')">🇹🇼 TWD</button>
+          <button id="inc-usd" onclick="setCur('inc','USD')">🇺🇸 USD</button>
+          <button id="inc-jpy" onclick="setCur('inc','JPY')">🇯🇵 JPY</button>
+        </div>
+        <input type="date" id="i-date" class="browser-default">
+        <input type="text" id="i-src" placeholder="來源 (例如：薪水、投資收益)">
+        <select id="i-acc" class="browser-default acc-list"></select>
+        <input type="text" id="i-amt" placeholder="金額 (點此輸入)" readonly onclick="openCalc('i-amt')">
+        <div id="inc-twd-preview" class="twd-preview">✨ 折合台幣約：NT$ <span id="inc-calc-val">0</span></div>
+
+        <button id="btn-save-inc" class="btn-main" style="background:#fb8c00 !important;" onclick="saveInc()">儲存收入</button>
+      </div>
+
+      <div id="tab-tra" class="tab-panel card-panel white">
+        <div class="cur-toggle">
+          <button id="tra-twd" class="active" onclick="setCur('tra','TWD')">🇹🇼 TWD</button>
+          <button id="tra-usd" onclick="setCur('tra','USD')">🇺🇸 USD</button>
+          <button id="tra-jpy" onclick="setCur('tra','JPY')">🇯🇵 JPY</button>
+        </div>
+        <input type="date" id="t-date" class="browser-default">
+        <label style="font-size:0.8rem; color:#666;">轉出帳戶</label>
+        <select id="t-f" class="browser-default acc-list"></select>
+        <div class="center" style="font-size:0.75rem; color:#888; margin: 4px 0;">⬇️ 轉帳至 ⬇️</div>
+        <label style="font-size:0.8rem; color:#666;">轉入帳戶</label>
+        <select id="t-t" class="browser-default acc-list"></select>
+        <input type="text" id="t-amt" placeholder="金額 (點此輸入)" readonly onclick="openCalc('t-amt')">
+        <div id="tra-twd-preview" class="twd-preview">✨ 折合台幣約：NT$ <span id="tra-calc-val">0</span></div>
+
+        <button id="btn-save-tra" class="btn-main" style="background:#1e88e5 !important;" onclick="saveTra()">執行轉帳</button>
+      </div>
+    </div>
+
+    <!-- 📜 3. 歷史紀錄 -->
+    <div id="view-history" class="view">
+      <div class="back-btn" onclick="switchView('view-home')"><i class="material-icons">chevron_left</i>返回</div>
+      <div class="card-panel white">
+        <input type="month" id="hist-month" class="browser-default" onchange="loadHistory()">
+        <div style="font-size: 0.75rem; color: #888; margin-bottom: 8px;">💡 提示：點擊紀錄卡片可修改或刪除</div>
+        <div id="history-list"></div>
+      </div>
+    </div>
+
+
+    <div id="view-assets" class="view">
+      <div class="back-btn" onclick="switchView('view-home')"><i class="material-icons">chevron_left</i>返回</div>
+      <section class="card-panel white" aria-label="存錢進度與顯示模式">
+        <h2 class="savings-title">現金總資產</h2>
+        <button type="button" class="btn-flat asset-privacy" id="asset-privacy" onclick="toggleAssetPrivacy()">顯示金額</button>
+        <section id="asset-savings" aria-labelledby="savings-title" hidden>
+          <h3 id="savings-title" class="savings-title">存錢進度</h3>
+          <div class="savings-metrics">
+            <article class="savings-metric"><h3>平均每月淨增減</h3><strong id="savings-average-amount"></strong><small id="savings-average-period"></small></article>
+            <article class="savings-metric"><h3 id="savings-quarter-title">本季淨增減</h3><strong id="savings-quarter-amount"></strong><small id="savings-quarter-period"></small></article>
+            <article class="savings-metric"><h3>比半年前淨增減</h3><strong id="savings-half-amount"></strong><small id="savings-half-period"></small></article>
+          </div>
+          <p id="savings-notice" class="savings-notice"></p>
+          <div class="savings-chart-section">
+            <div class="savings-chart-heading">
+              <h3>資產淨增減</h3>
+              <div class="savings-controls" aria-label="圖表期間">
+                <button type="button" id="savings-monthly" aria-pressed="true" onclick="setSavingsView('monthly')">每月</button>
+                <button type="button" id="savings-quarterly" aria-pressed="false" onclick="setSavingsView('quarterly')">每季</button>
+              </div>
+            </div>
+            <canvas id="savings-chart" class="savings-chart" width="540" height="215" tabindex="0"
+              aria-label="資產增減柱狀圖。用左右方向鍵瀏覽。"
+              onclick="selectSavingsBar(event)" onkeydown="navigateSavingsBars(event)" hidden></canvas>
+            <p id="savings-chart-caption" class="savings-chart-caption" aria-live="polite"></p>
+          </div>
+        </section>
+        <p id="asset-status" class="asset-status" role="status"></p>
+      </section>
+      <section class="card-panel white" id="asset-composition" aria-labelledby="asset-composition-title" hidden>
+        <h2 class="asset-composition-heading" id="asset-composition-title">資產占比</h2>
+        <p class="asset-composition-date" id="asset-composition-date"></p>
+        <div class="asset-composition-grid" id="asset-composition-grid"></div>
+      </section>
+      <template id="asset-share-template">
+        <article class="asset-share">
+          <h3></h3>
+          <p class="asset-share-total"></p>
+          <div class="asset-share-body">
+            <div class="asset-share-ring" aria-hidden="true"><strong></strong></div>
+            <dl class="asset-share-legend">
+              <div><dt><span class="asset-share-swatch highlight" aria-hidden="true"></span><span></span></dt><dd></dd></div>
+              <div><dt><span class="asset-share-swatch" aria-hidden="true"></span><span></span></dt><dd></dd></div>
+            </dl>
+          </div>
+          <p class="asset-share-note" hidden></p>
+        </article>
+      </template>
+      <section class="card-panel white" id="asset-history" aria-labelledby="asset-heading" hidden>
+        <h6 id="asset-heading"><strong>現金總資產趨勢</strong></h6>
+        <canvas id="asset-chart" class="asset-chart" width="540" height="252" aria-hidden="true" onclick="selectAssetChartPoint(event)" hidden></canvas>
+        <section id="asset-chart-readout" class="asset-chart-readout" aria-label="圖表選取日期與資產金額" hidden>
+          <p id="asset-chart-date"></p>
+          <div class="cash">現金總資產<strong id="asset-chart-cash"></strong></div>
+        </section>
+        <label for="asset-comparison" id="asset-comparison-label" class="asset-comparison" hidden>
+          <span>增減比較</span>
+          <select id="asset-comparison" class="browser-default" onchange="renderAssetTrend()">
+            <option value="previous">上一個時點</option>
+            <option value="monthly">上月同一時點</option>
+          </select>
+        </label>
+        <table id="asset-table" class="striped asset-table" hidden>
+          <thead><tr><th scope="col">日期</th><th scope="col" class="right-align">現金總資產</th></tr></thead>
+          <tbody id="asset-body"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- 🏦 帳戶明細彈窗 -->
+    <div id="modal-bal" class="app-modal">
+      <div class="app-modal-content">
+        <h6>🏦 帳戶明細 (點選金額校準)</h6>
+        <table class="striped"><tbody id="bal-body"></tbody></table>
+        <div style="text-align:right; margin-top:15px;">
+          <button class="btn-flat" onclick="closeModal('modal-bal')">關閉</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ⚖️ 帳戶餘額校準彈窗 (取代瀏覽器 prompt) -->
+    <div id="modal-adjust" class="app-modal modal-sub-dialog">
+      <div class="app-modal-content" style="max-width: 380px;">
+        <h6 style="font-weight: bold; color: #2e7d32; margin-bottom: 12px;">⚖️ 校準帳戶餘額</h6>
+        <div id="adjust-desc" style="font-size: 0.9rem; color: #444; margin-bottom: 12px; line-height: 1.6;"></div>
+        
+        <label style="font-size: 0.8rem; color: #666;">真實餘額</label>
+        <input type="number" id="adjust-val-input" placeholder="請輸入真實金額" class="browser-default" step="any">
+        
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top: 15px;">
+          <button class="btn-flat" onclick="closeModal('modal-adjust')">取消</button>
+          <button id="btn-confirm-adjust" class="btn green darken-2" onclick="confirmAdjustAcc()" style="border-radius:8px; border:none; color:white; padding:0 16px;">確認校準</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 📝 歷史紀錄編輯彈窗 -->
+    <div id="modal-edit" class="app-modal">
+      <div class="app-modal-content">
+        <h6 style="font-weight: bold; margin-bottom: 15px; color: #2e7d32;">✏️ 編輯明細紀錄</h6>
+        <input type="hidden" id="edit-row">
+        
+        <label style="font-size:0.8rem; color:#666;">日期</label>
+        <input type="date" id="edit-date" class="browser-default">
+        
+        <label style="font-size:0.8rem; color:#666;">項目名稱</label>
+        <input type="text" id="edit-item" placeholder="項目名稱">
+        
+        <label style="font-size:0.8rem; color:#666;">金額</label>
+        <input type="number" id="edit-amt" placeholder="金額">
+        
+        <label style="font-size:0.8rem; color:#666;">帳戶</label>
+        <select id="edit-acc" class="browser-default acc-list"></select>
+        
+        <label style="font-size:0.8rem; color:#666;">備註</label>
+        <input type="text" id="edit-note" placeholder="備註...">
+
+        <div style="display:flex; justify-content:space-between; margin-top: 15px;">
+          <button id="btn-del-edit" class="btn red lighten-1" onclick="deleteHistoryItem()" style="border-radius:8px; border:none; color:white; padding:8px 16px;">刪除</button>
+          <div>
+            <button class="btn-flat" onclick="closeModal('modal-edit')" style="margin-right:5px;">取消</button>
+            <button id="btn-save-edit" class="btn green darken-2" onclick="saveHistoryItem()" style="border-radius:8px; border:none; color:white; padding:8px 16px;">儲存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 🗑️ 確認刪除彈窗 (取代瀏覽器 confirm) -->
+    <div id="modal-confirm-del" class="app-modal modal-sub-dialog">
+      <div class="app-modal-content" style="max-width: 360px;">
+        <h6 style="font-weight: bold; color: #c62828; margin-bottom: 10px;">🗑️ 確定要刪除這筆紀錄？</h6>
+        <p style="font-size: 0.85rem; color: #666; margin: 0 0 15px 0; line-height: 1.5;">
+          刪除後將直接從試算表流水帳中移除，此動作無法復原。
+        </p>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button class="btn-flat" onclick="closeModal('modal-confirm-del')">取消</button>
+          <button id="btn-del-confirm" class="btn red lighten-1" onclick="executeDeleteHistoryItem()" style="border-radius:8px; border:none; color:white; padding:0 16px;">確認刪除</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 🧮 計算機 (含頂部收起控制列) -->
+    <div id="calc-container">
+      <div class="calc-header">
+        <span style="font-weight: bold; color: #555; font-size: 0.9rem;">🧮 數字鍵盤</span>
+        <button style="background: none; border: none; color: #666; font-size: 0.9rem; font-weight: bold; cursor: pointer; padding: 4px 8px; display: flex; align-items: center;" onclick="hideCalc()">
+          收起 <i class="material-icons" style="font-size: 1.2rem; margin-left: 2px;">keyboard_arrow_down</i>
+        </button>
+      </div>
+      <div id="calc-display" style="text-align:right; font-size:1.8rem; padding:10px; background:#f5f5f5; border-radius:10px; margin-bottom:10px; color: #2e7d32;">0</div>
+      <div class="calc-grid">
+        <div class="calc-btn" onclick="press('7')">7</div><div class="calc-btn" onclick="press('8')">8</div><div class="calc-btn" onclick="press('9')">9</div><div class="calc-btn calc-op" onclick="press('/')">÷</div>
+        <div class="calc-btn" onclick="press('4')">4</div><div class="calc-btn" onclick="press('5')">5</div><div class="calc-btn" onclick="press('6')">6</div><div class="calc-btn calc-op" onclick="press('*')">×</div>
+        <div class="calc-btn" onclick="press('1')">1</div><div class="calc-btn" onclick="press('2')">2</div><div class="calc-btn" onclick="press('3')">3</div><div class="calc-btn calc-op" onclick="press('-')">-</div>
+        <div class="calc-btn" onclick="press('0')">0</div><div class="calc-btn" onclick="press('.')">.</div><div class="calc-btn calc-op" onclick="press('C')">C</div><div class="calc-btn calc-op" onclick="press('+')">+</div>
+        <div class="calc-done" onclick="closeCalc()">帶入</div><div class="calc-done" style="background:#666" onclick="evalCalc()">＝</div>
+      </div>
+    </div>
+
+    <script>
+      let isPrivate = true, isLoading = false;
+      let rawData = { total: 0, gen: 0, spe: 0, genRatio: 0, speRatio: 0, timeRatio: 0, secureLabel: "保底總資產 (預扣專款基金)", secureTotal: 0, savingsGoal: "******" };
+      let curs = { exp: 'TWD', inc: 'TWD', tra: 'TWD' };
+      let rates = { USD: 30, JPY: 0.21 };
+      let map = {}, tid = '', cval = '0';
+      let currentHistoryData = [];
+      let adjustTarget = { name: '', curr: 0 };
+      let toastTimer = null;
+      const emojis = {"早餐":"🍳","午餐":"🍱","晚餐":"🍜","飲料":"🥤","水果":"🍎","零食":"🍪","交通":"🚗","醫療":"🏥","貓貓":"🐱","房租":"🏠","大餐":"🥩","禮物":"🎁","購物":"🛍️","旅遊":"✈️","娛樂":"🎮","學習":"📚","3C產品":"💻"};
+      
+      function vib(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+      /* 🍞 優化版通知訊息：於螢幕頂部彈出美觀浮動標籤 */
+      function st(msg, isError = false) {
+        const toast = document.getElementById('toast-notice');
+        if (!toast) return;
+        toast.innerText = msg;
+        toast.className = isError ? 'show toast-error' : 'show toast-success';
+        if (isError) vib([40, 40, 40]);
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.className = '';
+        }, 3200);
+      }
+
+      /* 隱藏/收起計算機 */
+      function hideCalc() {
+        const c = document.getElementById('calc-container');
+        if (c) c.style.display = 'none';
+      }
+
+      /* 按鈕 Loading 狀態控制工具 */
+      function setBtnLoading(btnId, loading, loadingText, defaultText) {
+        const btn = document.getElementById(btnId);
+        if (!btn) return;
+        if (loading) {
+          btn.disabled = true;
+          if (!btn.dataset.originalText) btn.dataset.originalText = btn.innerText;
+          btn.innerText = loadingText || '⏳ 處理中...';
+        } else {
+          btn.disabled = false;
+          btn.innerText = defaultText || btn.dataset.originalText || '儲存';
+        }
+      }
+
+      /* 發生錯誤或重設時解鎖所有按鈕 */
+      function resetAllButtons() {
+        setBtnLoading('btn-save-exp', false, '', '儲存支出');
+        setBtnLoading('btn-save-inc', false, '', '儲存收入');
+        setBtnLoading('btn-save-tra', false, '', '執行轉帳');
+        setBtnLoading('btn-save-edit', false, '', '儲存');
+        setBtnLoading('btn-del-edit', false, '', '刪除');
+        setBtnLoading('btn-confirm-adjust', false, '', '確認校準');
+        setBtnLoading('btn-del-confirm', false, '', '確認刪除');
+      }
+
+      // 🌟 核心分頁切換邏輯 (切換分頁時自動收起計算機)
+      function switchView(id) { 
+        hideCalc(); // 💡 離開頁面或返回首頁時，強制關閉計算機！
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active')); 
+        const target = document.getElementById(id);
+        if (target) target.classList.add('active'); 
+        if (id === 'view-home') refreshHome(); 
+      }
+
+      function switchTab(tabId, button) {
+        hideCalc(); // 切換支出/收入/轉帳時也自動收起
+        document.querySelectorAll('.custom-tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+        
+        if (button) button.classList.add('active');
+        const p = document.getElementById('tab-' + tabId);
+        if (p) p.classList.add('active');
+      }
+
+      function openModal(id) {
+        hideCalc();
+        const el = document.getElementById(id);
+        if (el) el.classList.add('open');
+      }
+
+      function closeModal(id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('open');
+      }
+
+      // 顯示 Apps Script 後端錯誤
+      function safeText(value) {
+        const node = document.createElement('span');
+        node.textContent = value ?? '';
+        return node.innerHTML;
+      }
+
+      function gasError(error) {
+        isLoading = false;
+        resetAllButtons();
+        const message = error && error.message ? error.message : String(error || '未知錯誤');
+        console.error('Apps Script 錯誤：', error);
+        st('❌ 執行失敗：' + message, true);
+      }
+
+      // 初始化腳本
+      function startLedger() {
+        try {
+          const now = new Date();
+          const y = now.getFullYear();
+          const m = String(now.getMonth() + 1).padStart(2, '0');
+          const d = String(now.getDate()).padStart(2, '0');
+          const todayStr = `${y}-${m}-${d}`;
+          const monthStr = `${y}-${m}`;
+
+          ['date','i-date','t-date','edit-date'].forEach(id => { 
+            const el = document.getElementById(id);
+            if (el) el.value = todayStr; 
+          });
+          const histM = document.getElementById('hist-month');
+          if (histM) histM.value = monthStr;
+        } catch(e) { console.warn(e); }
+
+        initStyleAndClock();
+
+        try {
+          ledgerApi.run.withSuccessHandler(r => { 
+            map = r || {}; 
+            const s = document.getElementById('cat'); 
+            if(s) {
+              s.innerHTML = ''; 
+              Object.keys(map).forEach(c => { 
+                let o = document.createElement('option'); 
+                o.value = o.text = c; 
+                s.appendChild(o); 
+              }); 
+              s.value = "一般花費"; 
+              sync();
+            }
+            ledgerApi.ready("categories");
+          }).withFailureHandler(gasError).getCategoryMapping();
+        } catch(e) { console.warn(e); }
+
+        refreshHome();
+      };
+
+      function initStyleAndClock() {
+        const colors = ['bg-sun', 'bg-mon', 'bg-tue', 'bg-wed', 'bg-thu', 'bg-fri', 'bg-sat'];
+        const h = document.getElementById('main-header');
+        const day = new Date().getDay();
+        if(h) {
+          h.classList.remove(...colors);
+          h.classList.add(colors[day]);
+        }
+
+        const updateClock = () => {
+          const now = new Date();
+          const y = now.getFullYear();
+          const m = String(now.getMonth() + 1).padStart(2, '0');
+          const d = String(now.getDate()).padStart(2, '0');
+          const w = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][now.getDay()];
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          const ss = String(now.getSeconds()).padStart(2, '0');
+          
+          const timeEl = document.getElementById('live-time');
+          if (timeEl) timeEl.innerText = `${y}年${m}月${d}日 ${w} ${hh}:${mm}:${ss}`;
+        };
+        updateClock();
+        clearInterval(window.clockTimer); window.clockTimer = setInterval(updateClock, 1000);
+        
+        
+      }
+
+      function togglePrivacy() { 
+        isPrivate = !isPrivate; 
+        document.getElementById('privacy-icon').innerText = isPrivate ? 'visibility_off' : 'visibility'; 
+        updateHomeDisplay(); 
+      }
+      
+      function updateHomeDisplay() {
+        const total = Number(rawData.total) || 0;
+        const gen = Number(rawData.gen) || 0;
+        const spe = Number(rawData.spe) || 0;
+        const secureTotal = Number(rawData.secureTotal) || 0;
+        
+        document.getElementById('home-total').innerText = isPrivate ? "******" : 'NT$ ' + Math.round(total).toLocaleString('zh-TW');
+        document.getElementById('h-gen').innerText = isPrivate ? "******" : '$ ' + Math.round(gen).toLocaleString('zh-TW');
+        document.getElementById('h-spe').innerText = isPrivate ? "******" : '$ ' + Math.round(spe).toLocaleString('zh-TW');
+        const titleEl = document.getElementById('secure-title-text');
+        if (titleEl && rawData.secureLabel) titleEl.innerText = rawData.secureLabel;
+        document.getElementById('secure-total-val').innerText = isPrivate ? "******" : (Math.trunc(secureTotal / 1000) / 10).toFixed(1) + '萬';
+        const formatSavingsGoal = function(g) {
+          if (!g || g === "******" || g === "未設定") return g || "未設定";
+          if (typeof g === 'number' && Number.isFinite(g)) {
+            const wan = g >= 10000 ? g / 10000 : g;
+            return wan.toFixed(1) + '萬';
+          }
+          const str = String(g).trim();
+          const m = str.match(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)/);
+          if (m) {
+            const num = parseFloat(m[0]);
+            if (Number.isFinite(num)) {
+              const wan = num >= 10000 ? num / 10000 : num;
+              return wan.toFixed(1) + '萬';
+            }
+          }
+          return str;
+        };
+        document.getElementById('savings-goal-val').innerText = isPrivate ? "******" : formatSavingsGoal(rawData.savingsGoal);
+
+        // 📊 雙色時間進度比對條更新
+        const genRatio = Number(rawData.genRatio) || 0;
+        const speRatio = Number(rawData.speRatio) || 0;
+        const timeRatio = Number(rawData.timeRatio) || 0;
+
+        const timeText = '時間 ' + (isPrivate ? '***%' : (timeRatio * 100).toFixed(1) + '%');
+        const genText = isPrivate ? '***%' : (genRatio * 100).toFixed(1) + '%';
+        const speText = isPrivate ? '***%' : (speRatio * 100).toFixed(1) + '%';
+
+        const genSpentEl = document.getElementById('gen-spent-text');
+        const genTimeEl = document.getElementById('gen-time-text');
+        const speSpentEl = document.getElementById('spe-spent-text');
+        const speTimeEl = document.getElementById('spe-time-text');
+        if (genSpentEl) genSpentEl.innerText = genText;
+        if (genTimeEl) genTimeEl.innerText = timeText;
+        if (speSpentEl) speSpentEl.innerText = speText;
+        if (speTimeEl) speTimeEl.innerText = timeText;
+
+        const timePos = Math.min(100, Math.max(0, timeRatio * 100)) + '%';
+        const genMarker = document.getElementById('gen-time-marker');
+        const speMarker = document.getElementById('spe-time-marker');
+        if (genMarker) genMarker.style.left = timePos;
+        if (speMarker) speMarker.style.left = timePos;
+
+        const genFill = document.getElementById('gen-progress-fill');
+        if (genFill) {
+          genFill.style.width = Math.min(100, Math.max(0, genRatio * 100)) + '%';
+          genFill.className = 'progress-fill gen-fill ' + (genRatio > 1.0 ? 'danger' : (genRatio > timeRatio ? 'warn' : 'safe'));
+        }
+
+        const speFill = document.getElementById('spe-progress-fill');
+        if (speFill) {
+          speFill.style.width = Math.min(100, Math.max(0, speRatio * 100)) + '%';
+          speFill.className = 'progress-fill spe-fill ' + (speRatio > 1.0 ? 'danger' : (speRatio > timeRatio ? 'warn' : 'safe'));
+        }
+      }
+      
+      function refreshHome() {
+        if (!isPrivate) document.getElementById('home-total').innerText = "讀取中...";
+        ledgerApi.run.withSuccessHandler(d => {
+          if (!d) return;
+          if (d.budget) {
+            rawData.gen = d.budget.general || 0;
+            rawData.spe = d.budget.special || 0;
+            rawData.genRatio = d.budget.genRatio || 0;
+            rawData.speRatio = d.budget.speRatio || 0;
+            rawData.timeRatio = d.budget.timeRatio || 0;
+          }
+          if (d.rates) rates = d.rates;
+          
+          { const pageURL = location.origin + location.pathname; document.getElementById('voice-link').value=pageURL+'#voice='; document.getElementById('home-link').value=pageURL;}
+          if (d.accounts) {
+            document.querySelectorAll('.acc-list').forEach(s => { 
+              const curVal = s.value;
+              s.innerHTML = ''; 
+              d.accounts.forEach(a => { let o=document.createElement('option'); o.value=o.text=a; s.appendChild(o); }); 
+              if (curVal) s.value = curVal;
+            });
+          }
+          
+          ledgerApi.ready("accounts");
+          ledgerApi.run.withSuccessHandler(bal => { 
+            if (!bal) return;
+            const t = (bal.summary || []).find(s => s.label === "現金總資產"); 
+            rawData.total = t ? t.value : 0;
+            if (bal.secureLabel) rawData.secureLabel = bal.secureLabel;
+            rawData.secureTotal = bal.secureTotal || 0;
+            rawData.savingsGoal = bal.savingsGoal || "未設定";
+            updateHomeDisplay(); 
+          }).withFailureHandler(gasError).getFullAccountBalances();
+        }).withFailureHandler(gasError).getInitData();
+      }
+      
+      function sync() { 
+        const catEl = document.getElementById('cat');
+        if (!catEl) return;
+        const c = catEl.value, s = document.getElementById('sub'); 
+        if (!s) return;
+        s.innerHTML = ''; 
+        if(map[c]) {
+          map[c].forEach(i => { 
+            let o = document.createElement('option'); 
+            o.value = i; 
+            o.text = (emojis[i] || "🔹") + " " + i; 
+            s.appendChild(o); 
+          }); 
+        }
+      }
+
+      function press(k) { vib(15); if(k==='C') cval='0'; else if(cval==='0'&&!isNaN(k)) cval=k; else cval+=k; document.getElementById('calc-display').innerText=cval; }
+      function openCalc(id) { tid=id; cval='0'; document.getElementById('calc-display').innerText='0'; document.getElementById('calc-container').style.display='block'; }
+      function closeCalc() { 
+        if (tid && document.getElementById(tid)) {
+          document.getElementById(tid).value = cval; 
+          if (tid === 'amt') updateTwdPreview('exp');
+          if (tid === 'i-amt') updateTwdPreview('inc');
+          if (tid === 't-amt') updateTwdPreview('tra');
+        }
+        hideCalc();
+      }
+      function evalCalc() { try { cval=eval(cval).toString(); document.getElementById('calc-display').innerText=cval; } catch(e){ cval='Error'; } }
+
+      // 支援實體鍵盤與獨立數字鍵盤
+      document.addEventListener('keydown', function(e) {
+        const calc = document.getElementById('calc-container');
+        if (!calc || calc.style.display !== 'block') return;
+
+        let key = e.key;
+        if (e.code === 'NumpadDecimal') key = '.';
+
+        if (key.length === 1 && '0123456789'.includes(key)) {
+          e.preventDefault();
+          press(key);
+          return;
+        }
+
+        if (['+', '-', '*', '/'].includes(key)) {
+          e.preventDefault();
+          press(key);
+          return;
+        }
+
+        if (key === '.' || key === ',') {
+          e.preventDefault();
+          press('.');
+          return;
+        }
+
+        if (key === 'Backspace') {
+          e.preventDefault();
+          cval = cval.length > 1 ? cval.slice(0, -1) : '0';
+          document.getElementById('calc-display').innerText = cval;
+          return;
+        }
+
+        if (key === 'Delete') {
+          e.preventDefault();
+          press('C');
+          return;
+        }
+
+        if (key === 'Enter') {
+          e.preventDefault();
+          closeCalc();
+          return;
+        }
+
+        if (key === '=') {
+          e.preventDefault();
+          evalCalc();
+          return;
+        }
+
+        if (key === 'Escape') {
+          e.preventDefault();
+          hideCalc();
+        }
+      });
+      
+      function setCur(p, c) { 
+        curs[p] = c; 
+        ['twd','usd','jpy'].forEach(cur => {
+          const btn = document.getElementById(`${p}-${cur}`);
+          if (btn) btn.className = (cur === c.toLowerCase() ? 'active' : '');
+        });
+        updateTwdPreview(p);
+      }
+
+      function updateTwdPreview(p) {
+        const cur = curs[p];
+        const amtInputId = p === 'exp' ? 'amt' : (p === 'inc' ? 'i-amt' : 't-amt');
+        const amtVal = parseFloat(document.getElementById(amtInputId).value) || 0;
+        const previewEl = document.getElementById(p + '-twd-preview');
+        const calcValEl = document.getElementById(p + '-calc-val');
+
+        if (cur !== 'TWD' && amtVal > 0 && rates[cur]) {
+          calcValEl.innerText = Math.round(amtVal * rates[cur]).toLocaleString('zh-TW');
+          previewEl.style.display = 'block';
+        } else {
+          previewEl.style.display = 'none';
+        }
+      }
+      
+      let currentBalDetails = [];
+
+      function openBal() {
+        const b = document.getElementById('bal-body'); 
+        b.innerHTML = '讀取中...'; 
+        openModal('modal-bal');
+        ledgerApi.run.withSuccessHandler(d => {
+          b.innerHTML = '';
+          currentBalDetails = d.detail || [];
+          currentBalDetails.forEach((i, idx) => {
+            const displayName = safeText(i.name).replace(/\n/g, '<br>');
+            b.innerHTML += `<tr><td>${displayName}</td><td class="right-align"><button type="button" style="background:none;border:none;text-decoration:underline;color:#2e7d32;cursor:pointer;" onclick="openAdjustByIndex(${idx})">${isPrivate ? '***' : Math.round(i.current).toLocaleString('zh-TW')}</button></td></tr>`;
+          });
+          (d.summary || []).forEach(s => { b.innerHTML += `<tr><td><b>${safeText(s.label)}</b></td><td class="right-align"><b>${isPrivate ? '***' : Math.round(s.value).toLocaleString('zh-TW')}</b></td></tr>`; });
+        }).withFailureHandler(gasError).getFullAccountBalances();
+      }
+
+      function openAdjustByIndex(idx) {
+        const item = currentBalDetails[idx];
+        if (!item) return;
+        adjustAcc(item.name, item.current);
+      }
+
+      /* 帳戶餘額校準彈窗開啟 */
+      function adjustAcc(name, curr) { 
+        adjustTarget = { name: name, curr: curr };
+        const desc = document.getElementById('adjust-desc');
+        if (desc) {
+          const displayAcc = safeText(name).replace(/\n/g, ' ');
+          desc.innerHTML = `帳戶：<b style="color:#2e7d32;">【${displayAcc}】</b><br>目前試算表記錄：<b>NT$ ${Math.round(curr).toLocaleString('zh-TW')}</b>`;
+        }
+        const input = document.getElementById('adjust-val-input');
+        if (input) {
+          input.value = Math.round(curr);
+        }
+        openModal('modal-adjust');
+        setTimeout(() => { if (input) input.focus(); }, 150);
+      }
+
+      /* 確認執行校準 (含防呆) */
+      function confirmAdjustAcc() {
+        if (isLoading) return;
+        const input = document.getElementById('adjust-val-input');
+        const n = input ? input.value.trim() : '';
+        if (n === '' || isNaN(n)) {
+          st('⚠️ 請輸入有效的校準金額！', true);
+          return;
+        }
+        const finalVal = parseFloat(n);
+        isLoading = true;
+        setBtnLoading('btn-confirm-adjust', true, '⏳ 校準中...');
+        ledgerApi.run
+          .withSuccessHandler(m => {
+            st(m);
+            refreshHome();
+            closeModal('modal-adjust');
+            closeModal('modal-bal');
+            isLoading = false;
+            setBtnLoading('btn-confirm-adjust', false, '', '確認校準');
+          })
+          .withFailureHandler(err => {
+            setBtnLoading('btn-confirm-adjust', false, '', '確認校準');
+            gasError(err);
+          })
+          .processAdjustment(adjustTarget.name, finalVal - adjustTarget.curr, finalVal);
+      }
+
+      function openHistory() { switchView('view-history'); loadHistory(); }
+      function loadHistory() {
+        const m = document.getElementById('hist-month').value.split('-').join('/'), l = document.getElementById('history-list'); 
+        l.innerHTML = '🔍 讀取中...';
+        ledgerApi.run.withSuccessHandler(data => {
+          currentHistoryData = data || [];
+          l.innerHTML = currentHistoryData.length === 0 ? '<div class="center" style="color:#999;padding:20px;">本月無任何紀錄</div>' : ''; 
+          let lastDate = "";
+          currentHistoryData.forEach((h, index) => {
+            if(h.date !== lastDate) { l.innerHTML += `<div style="background:#eee;padding:2px 10px;font-size:0.7rem;margin-top:10px;border-radius:4px;">📅 ${safeText(h.date)}</div>`; lastDate = h.date; }
+            let color = h.type==='收入'?'#fb8c00':(h.category==='轉帳'?'#1e88e5':'#2e7d32');
+            l.innerHTML += `
+              <div class="card-panel hist-card" onclick="openEditModal(${index})" style="border-left:5px solid ${color};padding:10px;margin-bottom:5px;">
+                <b>${safeText(h.item)}</b> <span class="right">$ ${isPrivate ? '***' : Math.round(h.amount).toLocaleString('zh-TW')}</span><br>
+                <small style="color:#666;">${safeText(h.account)} ${h.note ? '· ' + safeText(h.note) : ''}</small>
+              </div>`;
+          });
+        }).withFailureHandler(gasError).getHistoryByDate(m);
+      }
+
+      function openEditModal(index) {
+        const item = currentHistoryData[index];
+        if (!item) return;
+        document.getElementById('edit-row').value = item.rowIndex;
+        document.getElementById('edit-date').value = item.date.split('/').join('-');
+        document.getElementById('edit-item').value = item.item;
+        document.getElementById('edit-amt').value = item.amount;
+        document.getElementById('edit-acc').value = item.account;
+        document.getElementById('edit-note').value = item.note || '';
+        openModal('modal-edit');
+      }
+
+      /* 儲存歷史編輯 (含防呆) */
+      function saveHistoryItem() {
+        if(isLoading) return;
+        const d = {
+          rowIndex: document.getElementById('edit-row').value,
+          date: document.getElementById('edit-date').value.split('-').join('/'),
+          item: (document.getElementById('edit-item').value || '').trim(),
+          amount: document.getElementById('edit-amt').value,
+          account: document.getElementById('edit-acc').value,
+          note: document.getElementById('edit-note').value
+        };
+
+        if(!d.date) { st('⚠️ 請選擇日期！', true); return; }
+        if(!d.item) { st('⚠️ 請填寫項目名稱！', true); return; }
+        const numAmt = parseFloat(d.amount);
+        if(!d.amount || isNaN(numAmt) || numAmt <= 0) { 
+          st('⚠️ 請輸入大於 0 的金額！', true); 
+          return; 
+        }
+        if(!d.account) { st('⚠️ 請選擇帳戶！', true); return; }
+
+        isLoading = true; vib(30);
+        setBtnLoading('btn-save-edit', true, '⏳ 儲存中...');
+        ledgerApi.run
+          .withSuccessHandler(m => {
+            st(m);
+            closeModal('modal-edit');
+            loadHistory(); refreshHome(); isLoading = false;
+            setBtnLoading('btn-save-edit', false, '', '儲存');
+          })
+          .withFailureHandler(err => {
+            setBtnLoading('btn-save-edit', false, '', '儲存');
+            gasError(err);
+          })
+          .updateTransaction(d);
+      }
+
+      /* 點擊刪除按鈕時，打開自訂確認視窗 */
+      function deleteHistoryItem() {
+        if (isLoading) return;
+        openModal('modal-confirm-del');
+      }
+
+      /* 真正執行刪除 */
+      function executeDeleteHistoryItem() {
+        if (isLoading) return;
+        const rowIndex = document.getElementById('edit-row').value;
+        if (!rowIndex) return;
+        isLoading = true; vib(50);
+        setBtnLoading('btn-del-confirm', true, '⏳ 刪除中...');
+        ledgerApi.run
+          .withSuccessHandler(m => {
+            st(m);
+            closeModal('modal-confirm-del');
+            closeModal('modal-edit');
+            loadHistory(); refreshHome(); isLoading = false;
+            setBtnLoading('btn-del-confirm', false, '', '確認刪除');
+          })
+          .withFailureHandler(err => {
+            setBtnLoading('btn-del-confirm', false, '', '確認刪除');
+            gasError(err);
+          })
+          .deleteTransaction(rowIndex);
+      }
+
+      /* 儲存支出 (前端防呆驗證) */
+      function saveExp() { 
+        if(isLoading) return; 
+        let d = { 
+          currency: curs.exp, 
+          date: document.getElementById('date').value.split('-').join('/'), 
+          category: document.getElementById('cat').value,            
+          subItem: document.getElementById('sub').value, 
+          account: document.getElementById('acc').value, 
+          amount: document.getElementById('amt').value, 
+          note: document.getElementById('note').value 
+        }; 
+
+        if(!d.date) { st('⚠️ 請選擇日期！', true); return; }
+        const numAmt = parseFloat(d.amount);
+        if(!d.amount || isNaN(numAmt) || numAmt <= 0) { 
+          st('⚠️ 請輸入大於 0 的金額！', true); 
+          openCalc('amt'); 
+          return; 
+        }
+        if(!d.account) { st('⚠️ 請選擇扣款帳戶！', true); return; }
+
+        if(!voiceCheck('exp',d)) return;
+        isLoading = true; vib(50); 
+        setBtnLoading('btn-save-exp', true, '⏳ 支出儲存中...');
+        ledgerApi.run
+          .withSuccessHandler(m => {
+            vib([30,50,30]);
+            st(m);
+            refreshHome();
+            document.getElementById('amt').value = ''; voiceSaved('exp');
+            document.getElementById('note').value = '';
+            document.getElementById('exp-twd-preview').style.display = 'none';
+            isLoading = false;
+            setBtnLoading('btn-save-exp', false, '', '儲存支出');
+          })
+          .withFailureHandler(err => {
+            setBtnLoading('btn-save-exp', false, '', '儲存支出');
+            gasError(err);
+          })
+          .saveTransaction(d); 
+      }
+      
+      /* 儲存收入 (前端防呆驗證) */
+      function saveInc() { 
+        if(isLoading) return; 
+        let d = { 
+          currency: curs.inc, 
+          date: document.getElementById('i-date').value.split('-').join('/'), 
+          source: (document.getElementById('i-src').value || '').trim(), 
+          account: document.getElementById('i-acc').value, 
+          amount: document.getElementById('i-amt').value 
+        }; 
+
+        if(!d.date) { st('⚠️ 請選擇日期！', true); return; }
+        if(!d.source) { 
+          st('⚠️ 請輸入收入來源（如薪水）！', true); 
+          document.getElementById('i-src').focus();
+          return; 
+        }
+        const numAmt = parseFloat(d.amount);
+        if(!d.amount || isNaN(numAmt) || numAmt <= 0) { 
+          st('⚠️ 請輸入大於 0 的金額！', true); 
+          openCalc('i-amt'); 
+          return; 
+        }
+        if(!d.account) { st('⚠️ 請選擇入帳帳戶！', true); return; }
+
+        if(!voiceCheck('inc',d)) return;
+        isLoading = true; vib(50); 
+        setBtnLoading('btn-save-inc', true, '⏳ 收入入帳中...');
+        ledgerApi.run
+          .withSuccessHandler(m => {
+            vib([30,50,30]);
+            st(m);
+            refreshHome();
+            document.getElementById('i-amt').value = ''; voiceSaved('inc');
+            document.getElementById('i-src').value = '';
+            document.getElementById('inc-twd-preview').style.display = 'none';
+            isLoading = false;
+            setBtnLoading('btn-save-inc', false, '', '儲存收入');
+          })
+          .withFailureHandler(err => {
+            setBtnLoading('btn-save-inc', false, '', '儲存收入');
+            gasError(err);
+          })
+          .saveIncome(d); 
+      }
+
+      /* 執行轉帳 (前端防呆驗證) */
+      function saveTra() { 
+        if(isLoading) return; 
+        let d = { 
+          currency: curs.tra, 
+          date: document.getElementById('t-date').value.split('-').join('/'), 
+          fromAccount: document.getElementById('t-f').value, 
+          toAccount: document.getElementById('t-t').value, 
+          amount: document.getElementById('t-amt').value 
+        }; 
+
+        if(!d.date) { st('⚠️ 請選擇日期！', true); return; }
+        if(!d.fromAccount || !d.toAccount) { st('⚠️ 請選擇轉出與轉入帳戶！', true); return; }
+        if(d.fromAccount === d.toAccount) { 
+          st('⚠️ 轉出與轉入不能是同一帳戶！', true); 
+          return; 
+        }
+        const numAmt = parseFloat(d.amount);
+        if(!d.amount || isNaN(numAmt) || numAmt <= 0) { 
+          st('⚠️ 請輸入大於 0 的金額！', true); 
+          openCalc('t-amt'); 
+          return; 
+        }
+
+        if(!voiceCheck('tra',d)) return;
+        isLoading = true; vib(50); 
+        setBtnLoading('btn-save-tra', true, '⏳ 轉帳處理中...');
+        ledgerApi.run
+          .withSuccessHandler(m => {
+            vib([30,50,30]);
+            st(m);
+            refreshHome();
+            document.getElementById('t-amt').value = ''; voiceSaved('tra');
+            document.getElementById('tra-twd-preview').style.display = 'none';
+            isLoading = false;
+            setBtnLoading('btn-save-tra', false, '', '執行轉帳');
+          })
+          .withFailureHandler(err => {
+            setBtnLoading('btn-save-tra', false, '', '執行轉帳');
+            gasError(err);
+          })
+          .saveTransfer(d); 
+      }
+
+
+      let assetTrend = null;
+      let loadingAssets = false;
+
+      function openAssetTrend() {
+        assetChartDate = null;
+        switchView('view-assets');
+        renderAssetTrend();
+        if (!isPrivate) loadAssetTrend();
+      }
+
+      function loadAssetTrend() {
+        if (loadingAssets) return;
+        loadingAssets = true;
+        document.getElementById('asset-status').textContent = '讀取中…';
+        ledgerApi.run.withSuccessHandler(data => {
+          loadingAssets = false;
+          if (isPrivate) return;
+          assetTrend = data;
+          renderAssetTrend();
+        }).withFailureHandler(error => {
+          loadingAssets = false;
+          if (!isPrivate) document.getElementById('asset-status').textContent = '讀取失敗：' + error.message;
+        }).getMonthlyAssetTrend();
+      }
+
+      function toggleAssetPrivacy() {
+        togglePrivacy();
+        assetChartDate = null;
+        savingsSelected = null;
+        assetTrend = null;
+        renderAssetTrend();
+        if (!isPrivate) loadAssetTrend();
+      }
+
+      function renderAssetComposition(composition) {
+        const section = document.getElementById('asset-composition');
+        const grid = document.getElementById('asset-composition-grid');
+        const date = document.getElementById('asset-composition-date');
+        grid.replaceChildren();
+        date.textContent = '';
+        section.hidden = !composition;
+        if (!composition) return;
+        date.textContent = composition.asOf.replace(/-/g, '/') + ' 即時金額，單位為新台幣';
+        const template = document.getElementById('asset-share-template');
+        const money = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+        const percent = new Intl.NumberFormat('zh-TW', { style: 'percent', maximumFractionDigits: 1 });
+        const cards = [
+          { title: '現金總資產組成', total: composition.cashTotal, color: '#2b6f9f',
+            parts: [['美金總資產（折合台幣）', composition.usdInTwd], ['台幣總資產', composition.twdTotal]] },
+          { title: '台幣總資產組成', total: composition.twdTotal, color: '#267750',
+            parts: [['📈台股已投入成本', composition.taiwanStockCost],
+              ['其餘台幣資產', Number.isFinite(composition.twdTotal) && Number.isFinite(composition.taiwanStockCost)
+                ? composition.twdTotal - composition.taiwanStockCost : null]] }
+        ];
+        cards.forEach(({ title, total, color, parts }) => {
+          const card = template.content.firstElementChild.cloneNode(true);
+          const ring = card.querySelector('.asset-share-ring');
+          const note = card.querySelector('.asset-share-note');
+          const formatMoney = amount => Number.isFinite(amount) ? 'NT$' + money.format(amount) : '—';
+          card.querySelector('h3').textContent = title;
+          card.querySelector('.asset-share-total').textContent = '合計 ' + formatMoney(total);
+          card.style.setProperty('--asset-share-color', color);
+          const amounts = parts.map(([, amount]) => amount);
+          const validTotal = Number.isFinite(total) && total > 0;
+          const canDraw = validTotal && amounts.every(amount => Number.isFinite(amount) && amount >= 0) &&
+            Math.abs(amounts[0] + amounts[1] - total) < 0.01;
+          ring.hidden = !canDraw;
+          if (canDraw) {
+            const share = amounts[0] / total;
+            ring.style.setProperty('--asset-share-fill', share * 100 + '%');
+            ring.querySelector('strong').textContent = percent.format(share);
+          } else {
+            note.hidden = false;
+            note.textContent = '目前金額無法繪製圓環圖。';
+          }
+          const labels = card.querySelectorAll('dt span:last-child');
+          const entries = card.querySelectorAll('dd');
+          parts.forEach(([label, amount], index) => {
+            labels[index].textContent = label;
+            const share = validTotal && Number.isFinite(amount) ? ' · ' + percent.format(amount / total) : '';
+            entries[index].textContent = formatMoney(amount) + share;
+          });
+          grid.append(card);
+        });
+      }
+
+      function renderAssetTrend() {
+        document.getElementById('asset-privacy').textContent = isPrivate ? '顯示金額' : '隱藏金額';
+        const data = isPrivate ? null : assetTrend;
+        const statusElement = document.getElementById('asset-status');
+        statusElement.textContent = isPrivate ? '金額已隱藏。' : '';
+        renderSavings(data && data.savings);
+        renderAssetComposition(data && data.composition);
+        const body = document.getElementById('asset-body');
+        body.replaceChildren();
+        const rows = data ? data.rows : [];
+        document.getElementById('asset-history').hidden = !rows.length;
+        document.getElementById('asset-table').hidden = !rows.length;
+        document.getElementById('asset-comparison-label').hidden = !rows.length;
+        const compareMonthly = document.getElementById('asset-comparison').value === 'monthly';
+        const chart = document.getElementById('asset-chart');
+        const points = rows.slice(-36).filter(row => Number.isFinite(row.cash));
+        chart.hidden = points.length < 2;
+        document.getElementById('asset-chart-readout').hidden = chart.hidden;
+        if (chart.hidden) {
+          assetChartLayout = null;
+          chart.width = chart.width;
+          ['date', 'cash'].forEach(key => {
+            document.getElementById('asset-chart-' + key).textContent = '';
+          });
+        }
+        if (!rows.length) return;
+
+        const status = ['單位：新台幣。金額下方標示比較日期與總資產增減。'];
+        if (data.firstEntry) status.push('流水帳從 ' + data.firstEntry + ' 起，之前的時點採用期初推算。');
+        status.push('推算以目前匯率折算美元，手填餘額沿用目前值。');
+        if (data.unmatched) status.push('與現行帳戶名稱不符的流水帳未計入。');
+        statusElement.textContent = status.join(' ');
+        const number = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+        const labels = { snapshot: '自動記錄', live: '即時', estimate: '推算', pending: '待記錄', unavailable: '缺匯率' };
+        for (let end = rows.length; end > 0; end -= 3) {
+          for (let i = end - 3; i < end; i++) {
+            const row = rows[i];
+            const prior = rows[i - (compareMonthly ? 3 : 1)];
+            const tr = body.insertRow();
+            if (row.period === '月初') tr.className = 'asset-month-start';
+            const date = tr.insertCell();
+            date.textContent = row.date;
+            const detail = document.createElement('small');
+            detail.className = 'asset-delta';
+            detail.textContent = row.period + '・' + labels[row.kind];
+            date.append(detail);
+            const cell = tr.insertCell();
+            cell.className = 'right-align';
+            const hasValue = Number.isFinite(row.cash);
+            cell.textContent = hasValue ? number.format(row.cash) : '—';
+            if (!hasValue || !prior || !Number.isFinite(prior.cash)) continue;
+            const difference = Math.round(row.cash - prior.cash);
+            const delta = document.createElement('small');
+            delta.className = 'asset-delta' + (difference > 0 ? ' up' : difference < 0 ? ' down' : '');
+            const comparisonDate = row.date.slice(0, 4) === prior.date.slice(0, 4) ? prior.date.slice(5) : prior.date;
+            delta.textContent = '較 ' + comparisonDate.replace(/-/g, '/') + ' ' +
+              (difference > 0 ? '+' : '') + number.format(difference);
+            cell.append(delta);
+          }
+        }
+        if (!chart.hidden) drawAssetChart(chart, points);
+      }
+
+      let savingsPeriod = 'monthly';
+      let savingsSelected = null;
+      let savingsChartLayout = null;
+      const savingsMoney = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+
+      function signedAssetChange(value) {
+        return Number.isFinite(value) ? (value > 0 ? '+' : value < 0 ? '−' : '') + 'NT$' + savingsMoney.format(Math.abs(value)) : '—';
+      }
+
+      function setSavingsView(period) {
+        savingsPeriod = period;
+        savingsSelected = null;
+        renderSavings(isPrivate ? null : assetTrend?.savings);
+      }
+
+      function renderSavings(savings) {
+        document.getElementById('asset-savings').hidden = !savings;
+        const chart = document.getElementById('savings-chart');
+        if (!savings) {
+          savingsChartLayout = null;
+          chart.hidden = true;
+          chart.width = chart.width;
+          ['average', 'quarter', 'half'].forEach(id => setSavingsMetric(id, null, ''));
+          document.getElementById('savings-chart-caption').textContent = '';
+          document.getElementById('savings-notice').textContent = '';
+          return;
+        }
+        ['monthly', 'quarterly'].forEach(period => document.getElementById('savings-' + period).setAttribute('aria-pressed', period === savingsPeriod));
+        const { average, halfYear, quarterly } = savings;
+        const quarter = quarterly[quarterly.length - 1];
+        setSavingsMetric('average', average.cash, average.count === 6 ? '最近 6 個完整月' :
+          average.count ? '最近 6 個完整月中，有 ' + average.count + ' 個月可比較' : '完整月份資料不足');
+        setSavingsMetric('quarter', quarter?.cash, quarter ? quarter.label + ' 截至今日' : '本季資料不足');
+        const sameYear = halfYear.from.slice(0, 4) === halfYear.to.slice(0, 4);
+        const shortDate = date => (sameYear ? date.slice(5) : date).replace(/-/g, '/');
+        setSavingsMetric('half', halfYear.cash, Number.isFinite(halfYear.cash)
+          ? shortDate(halfYear.from) + ' → ' + shortDate(halfYear.to) : '半年前資料不足');
+        const estimated = average.estimated || halfYear.estimated || quarterly.some(point => point.estimated);
+        document.getElementById('savings-notice').textContent = estimated ? '部分期間以歷史推算值計算，金額會受匯率與餘額調整影響。' : '';
+        const points = savings[savingsPeriod];
+        chart.hidden = !points.some(point => Number.isFinite(point.cash));
+        if (chart.hidden) {
+          savingsChartLayout = null;
+          chart.width = chart.width;
+          document.getElementById('savings-chart-caption').textContent = '目前資料不足以繪圖。';
+          return;
+        }
+        drawSavingsChart(chart, points, savingsPeriod === 'monthly' ? average.cash : null);
+      }
+
+      function setSavingsMetric(id, value, period) {
+        const amount = document.getElementById('savings-' + id + '-amount');
+        amount.textContent = signedAssetChange(value);
+        amount.className = value > 0 ? 'savings-positive' : value < 0 ? 'savings-negative' : '';
+        document.getElementById('savings-' + id + '-period').textContent = period;
+      }
+
+      function formatSavingsPeriod(point) {
+        const split = point.label.split(' Q');
+        return split.length === 2
+          ? split[0] + ' 年第 ' + split[1] + ' 季' + (point.partial ? '（截至今日）' : '')
+          : point.label.slice(0, 4) + ' 年 ' + Number(point.label.slice(5)) + ' 月';
+      }
+
+      function selectSavingsBar(event) {
+        if (!savingsChartLayout) return;
+        const chart = event.currentTarget;
+        const x = event.clientX - chart.getBoundingClientRect().left;
+        const { points, centers, average } = savingsChartLayout;
+        let closest = 0;
+        centers.forEach((center, index) => {
+          if (Math.abs(x - center) < Math.abs(x - centers[closest])) closest = index;
+        });
+        savingsSelected = points[closest].label;
+        drawSavingsChart(chart, points, average);
+      }
+
+      function navigateSavingsBars(event) {
+        if (!savingsChartLayout || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const { points, average } = savingsChartLayout;
+        const index = points.findIndex(point => point.label === savingsSelected);
+        const next = Math.max(0, Math.min(points.length - 1, index + (event.key === 'ArrowLeft' ? -1 : 1)));
+        savingsSelected = points[next].label;
+        drawSavingsChart(event.currentTarget, points, average);
+      }
+
+      function drawSavingsChart(chart, points, average) {
+        const { width, height } = chart.getBoundingClientRect();
+        if (!width || !height) return;
+        const ratio = window.devicePixelRatio || 1;
+        chart.width = Math.round(width * ratio);
+        chart.height = Math.round(height * ratio);
+        const ctx = chart.getContext('2d');
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const values = points.map(point => point.cash).filter(Number.isFinite);
+        const axis = assetAxisScale([0, ...values, ...(Number.isFinite(average) ? [average] : [])]);
+        let ticks = axis.ticks;
+        if (values.every(value => value >= 0)) ticks = ticks.filter(tick => tick.value >= 0);
+        else if (values.every(value => value <= 0)) ticks = ticks.filter(tick => tick.value <= 0);
+        const min = ticks[0].value;
+        const max = ticks[ticks.length - 1].value;
+        ctx.font = '11px sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#35483f';
+        ctx.fillText(axis.title, 0, 9);
+        const left = Math.ceil(Math.max(...ticks.map(tick => ctx.measureText(tick.label).width))) + 11;
+        const right = width - 4, top = 25, bottom = height - 27;
+        const step = (right - left) / points.length;
+        const centers = points.map((_, index) => left + step * (index + 0.5));
+        const y = value => bottom - (bottom - top) * (value - min) / (max - min || 1);
+        const zero = y(0);
+        const barWidth = Math.min(step * 0.52, 40);
+        let selected = points.find(point => point.label === savingsSelected);
+        if (!selected) selected = points.slice().reverse().find(point => Number.isFinite(point.cash));
+        savingsSelected = selected.label;
+        savingsChartLayout = { points, centers, average };
+
+        ctx.textAlign = 'right';
+        ticks.forEach(tick => {
+          const height = y(tick.value);
+          ctx.fillText(tick.label, left - 6, height);
+          ctx.strokeStyle = tick.value === 0 ? '#81998a' : '#dce6df';
+          ctx.beginPath();
+          ctx.moveTo(left, height);
+          ctx.lineTo(right, height);
+          ctx.stroke();
+        });
+
+        ctx.textAlign = 'center';
+        points.forEach((point, index) => {
+          const x = centers[index];
+          const value = point.cash;
+          ctx.fillStyle = '#35483f';
+          const label = savingsPeriod === 'monthly' ? Number(point.label.slice(5)) + '月' : point.label.slice(2, 4) + ' ' + point.label.slice(-2);
+          ctx.fillText(label, x, height - 10);
+          if (!Number.isFinite(value)) return;
+          const barY = Math.min(zero, y(value));
+          const barHeight = Math.max(2, Math.abs(zero - y(value)));
+          ctx.fillStyle = value < 0 ? '#b65151' : '#3c8b62';
+          ctx.fillRect(x - barWidth / 2, barY, barWidth, barHeight);
+          if (point === selected) {
+            ctx.strokeStyle = value < 0 ? '#742d2d' : '#134d34';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x - barWidth / 2, barY, barWidth, barHeight);
+            ctx.lineWidth = 1;
+          }
+        });
+
+        if (Number.isFinite(average)) {
+          ctx.strokeStyle = '#294e3b';
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(left, y(average));
+          ctx.lineTo(right, y(average));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const selectedValue = selected.cash;
+        document.getElementById('savings-chart-caption').textContent = formatSavingsPeriod(selected) + '  ' +
+          (Number.isFinite(selectedValue) ? signedAssetChange(selectedValue) + (selected.estimated ? '（含推算）' : '') : '資料不足') +
+          (Number.isFinite(average) ? '｜虛線為月平均 ' + signedAssetChange(average) : '');
+      }
+
+      function assetAxisScale(values) {
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const padding = Math.max((max - min) * 0.06, 1);
+        const low = min - padding, high = max + padding;
+        const target = (high - low) / 4;
+        const magnitude = 10 ** Math.floor(Math.log10(target));
+        const step = [1, 2, 2.5, 5, 10].find(value => value * magnitude >= target) * magnitude;
+        const first = Math.floor(low / step);
+        const last = Math.ceil(high / step);
+        const unit = Math.max(Math.abs(min), Math.abs(max)) >= 10000 ? 10000 : 1;
+        const format = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: unit === 10000 ? 5 : 2 });
+        const ticks = Array.from({ length: last - first + 1 }, (_, i) => {
+          const value = (first + i) * step;
+          return { value, label: format.format(value / unit) };
+        });
+        return { ticks, min: first * step, max: last * step, title: unit === 10000 ? '新台幣（萬元）' : '新台幣（元）' };
+      }
+
+      let assetChartLayout = null;
+      let assetChartDate = null;
+
+      function selectAssetChartPoint(event) {
+        if (!assetChartLayout) return;
+        const chart = event.currentTarget;
+        const x = event.clientX - chart.getBoundingClientRect().left;
+        const { points, pointX } = assetChartLayout;
+        const nearest = points.reduce((best, row) => Math.abs(pointX(row) - x) < Math.abs(pointX(best) - x) ? row : best);
+        assetChartDate = nearest.date;
+        drawAssetChart(chart, points);
+      }
+
+      window.addEventListener('resize', () => {
+        if (!document.getElementById('view-assets').classList.contains('active')) return;
+        if (assetChartLayout) drawAssetChart(document.getElementById('asset-chart'), assetChartLayout.points);
+        if (savingsChartLayout) drawSavingsChart(document.getElementById('savings-chart'), savingsChartLayout.points, savingsChartLayout.average);
+      });
+
+      function drawAssetChart(chart, points) {
+        const size = chart.getBoundingClientRect();
+        if (!size.width || !size.height) return;
+        const width = size.width, height = size.height;
+        const ratio = window.devicePixelRatio || 1;
+        chart.width = Math.round(width * ratio);
+        chart.height = Math.round(height * ratio);
+        const ctx = chart.getContext('2d');
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+        const axis = assetAxisScale(points.map(row => row.cash));
+        ctx.font = '12px sans-serif';
+        const labelWidth = Math.max(...axis.ticks.map(tick => ctx.measureText(tick.label).width));
+        const left = Math.ceil(labelWidth) + 12, right = width - 20, top = 28, bottom = height - 28;
+        const start = Date.parse(points[0].date);
+        const end = Date.parse(points[points.length - 1].date);
+        const pointX = row => left + (right - left) * (Date.parse(row.date) - start) / (end - start);
+        const pointY = value => bottom - (bottom - top) * (value - axis.min) / (axis.max - axis.min);
+        assetChartLayout = { points, pointX };
+
+        ctx.fillStyle = '#35483f';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(axis.title, 0, 9);
+        ctx.textAlign = 'right';
+        ctx.lineWidth = 1;
+        axis.ticks.forEach(tick => {
+          const y = pointY(tick.value);
+          ctx.fillText(tick.label, left - 7, y);
+          ctx.strokeStyle = tick.value === 0 ? '#91a59a' : '#dce6df';
+          ctx.beginPath();
+          ctx.moveTo(left, y);
+          ctx.lineTo(right, y);
+          ctx.stroke();
+        });
+        ctx.strokeStyle = '#91a59a';
+        ctx.beginPath();
+        ctx.moveTo(left, top);
+        ctx.lineTo(left, bottom);
+        ctx.lineTo(right, bottom);
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        let lastLabel = -Infinity;
+        const firstYear = points[0].date.slice(0, 4);
+        const lastYear = points[points.length - 1].date.slice(0, 4);
+        points.filter(row => row.period === '月初').forEach(row => {
+          const x = pointX(row);
+          if (x - lastLabel < (firstYear === lastYear ? 37 : 53)) return;
+          const month = row.date.slice(5, 7);
+          const label = firstYear === lastYear ? Number(month) + '月' : row.date.slice(2, 4) + '/' + month;
+          ctx.fillText(label, x, height - 10);
+          lastLabel = x;
+        });
+
+        const selected = points.find(row => row.date === assetChartDate) || points[points.length - 1];
+        const selectedX = pointX(selected);
+        ctx.strokeStyle = '#91a59a';
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(selectedX, top);
+        ctx.lineTo(selectedX, bottom);
+        ctx.stroke();
+
+        const color = '#216a41';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        points.forEach((row, i) => {
+          if (i === 0) ctx.moveTo(pointX(row), pointY(row.cash));
+          else ctx.lineTo(pointX(row), pointY(row.cash));
+        });
+        ctx.stroke();
+        points.forEach(row => {
+          ctx.beginPath();
+          ctx.arc(pointX(row), pointY(row.cash), row === selected ? 4.5 : 2.5, 0, 2 * Math.PI);
+          ctx.fillStyle = row.kind === 'estimate' ? '#fff' : color;
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        const money = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 });
+        const kind = { estimate: '推算', snapshot: '自動記錄', live: '即時' };
+        document.getElementById('asset-chart-date').textContent = selected.date + ' ' + kind[selected.kind];
+        document.getElementById('asset-chart-cash').textContent = 'NT$ ' + money.format(selected.cash);
+      }
+    </script>
+  <script>
+// Pure parser. No writes, API calls or executable input.
+function voiceNumber(token) {
+  const cn='零一二三四五六七八九';
+  let s=token.replace(/兩/g,'二').replace(/〇/g,'零').replace(/[零一二三四五六七八九]/g,c=>cn.indexOf(c)).replace('點','.');
+  if (/^\d+(\.\d{1,2})?$/.test(s)) return Number(s);
+  if (/^\d+(\.\d{1,2})?萬$/.test(s)) return Math.round(parseFloat(s)*10000);
+  if (!/^[\d十百千萬]+$/.test(s)) return NaN;
+  let total=0, group=0, digits='', prev=10000, wan=false;
+  for (const c of s) {
+    if (/\d/.test(c)) { digits+=c; continue; }
+    if (c==='萬') {
+      if (wan || !(group+Number(digits))) return NaN;
+      total=(group+Number(digits))*10000; group=0; digits=''; prev=10000; wan=true; continue;
+    }
+    const unit={千:1000,百:100,十:10}[c];
+    if (unit>=prev || (!digits && unit!==10) || Number(digits)>9) return NaN;
+    group+=Number(digits||1)*unit;
+    digits=''; prev=unit;
+  }
+  const shorthand=digits.length===1 && (prev<10000 || wan);
+  return total+group+Number(digits)*(shorthand?prev/10:1);
+}
+
+function voiceProduct(text) {
+  // Strip surrounding transaction words, keeping the item rather than the shop.
+  const words=text.normalize('NFKC').toLowerCase().replace(/\s+/g,'')
+    .replace(/今天|今日|今晚|昨天|昨日|昨晚|前天|剛剛|早上|中午|下午|晚上|新台幣|台幣|臺幣|日圓|日幣|日元|美元|美金|twd|nt\$|usd|us\$|jpy/g,'')
+    .replace(/(?:\d+|[一二兩三四五六七八九十]+)(?:個|張|杯|份|碗|臺|台|支|盒|包|件|組|瓶|顆|雙|本|條|套|片)/g,'')
+    .replace(/^.*(?:購買|買了|買|點了|吃了|喝了)/,'')
+    .replace(/[，,。！!？?、$¥：:]/g,'')
+    .replace(/^(?:用|付了|支付|刷了|刷|元|塊錢|塊|的|花了)+/,'')
+    .replace(/(?:刷卡|付款|付錢|用|支付|刷了|刷|付了|付|元整|元|塊錢|塊|花了|總共|一共|共|價格|價錢|結帳|記帳)+$/g,'');
+  if(/^(?:東西|消費|其他|商品|支出|購物|一般|現金|信用卡|午餐|晚餐|早餐|記帳|今天|昨天)$/.test(words))return '';
+  return /^[a-z\u3400-\u9fff]{2,24}$/.test(words)?words:'';
+}
+
+function voiceParse(raw, cfg, mapping, accounts) {
+  const norm=s=>String(s||'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+  let s=norm(raw);
+  if(!s || s.length>180 || /^[=+@-]/.test(s) || /[<>]/.test(s)) throw Error('請輸入一筆簡短的記帳內容');
+  const dates=s.match(/前天|昨天|昨日|昨晚|今天|今日|今晚/g)||[];
+  if(dates.length>1 || /明天|上週|上周|前晚|上個月|[年月號]|天前|[0-9]\/[0-9]/.test(s)) throw Error('日期請用今天、昨天或前天，其他日期可在表單修改');
+  const date=new Date(cfg.day+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()-(dates[0]==='前天'?2:/^昨/.test(dates[0])?1:0));
+  const transfer=/轉帳|轉賬|轉入|轉出|轉給|轉到|匯款|匯到|轉(?=[\d一二三四五六七八九十兩])/.test(s);
+  const income=s.match(/薪水|薪資|股利|股息|獎金|收入|收款|入帳|退款|利息|薪轉/);
+  if(transfer && income) throw Error('請明確指定一筆收入或轉帳');
+  const type=transfer?'tra':income?'inc':'exp';
+  const units=[['USD',/美元|美金|usd|us\$/],['JPY',/日幣|日圓|日元|jpy|¥/],['TWD',/台幣|臺幣|台灣錢|twd|nt\$/]].filter(x=>x[1].test(s));
+  if(units.length>1 || /歐元|人民幣|港幣|韓元|英鎊|eur|港元|韓幣|泰銖/.test(s)) throw Error('每筆請只用一種幣別，支援台幣、美金和日圓');
+  const d={type,date:date.toISOString().slice(0,10),currency:units.length?units[0][0]:'TWD',account:'',category:'',subItem:'',source:income?income[0]:'',fromAccount:'',toAccount:''};
+  const aliases=[], labels=[];
+  function add(list,words,value) {
+    for(const word of String(words||'').split(/[、,，;；\n]/)) {
+      const key=norm(word);
+      if(key) list.push({key,value});
+    }
+  }
+  for (const [enabled,words,cat,item,names,acct] of cfg.rows) {
+    if(enabled!=='是') continue;
+    if(accounts.includes(acct)) {
+      add(aliases,names,acct);
+      // An enabled bank credit-card alias also accepts its spoken short form.
+      for(const name of names.split(/[、,，;；\n]/)) {
+        const short=norm(name).match(/^(.{2,})信用卡$/);
+        if(short && !cfg.rows.some(r=>String(r[4]||'').split(/[、,，;；\n]/).some(w=>norm(w)===short[1]+'卡')))
+          add(aliases,short[1]+'卡',acct);
+      }
+    }
+    if(Object.prototype.hasOwnProperty.call(mapping,cat) && mapping[cat].includes(item)) add(labels,words,[cat,item]);
+  }
+  function find(list) {
+    const hits=[];
+    for(const {key,value} of list.sort((a,b)=>b.key.length-a.key.length)) {
+      for(let i=s.indexOf(key);i!==-1;i=s.indexOf(key,i+key.length)) {
+        if(!hits.some(h=>i<h.end && i+key.length>h.i && (h.i!==i||h.key!==key)))
+          hits.push({i,end:i+key.length,key,value});
+      }
+    }
+    return hits.sort((a,b)=>a.i-b.i);
+  }
+  const pay=find(aliases), cats=find(labels);
+  const uniq=a=>Array.from(new Set(a));
+  const acc=uniq(pay.map(h=>h.value));
+  if(type==='tra') {
+    if(acc.length===2 && pay[0].i!==pay[1].i) {
+      [d.fromAccount,d.toAccount]=acc;
+      if(/轉入|轉到|轉給|匯到/.test(s.slice(0,pay[0].i))) d.fromAccount=d.toAccount='';
+    }
+  } else if(acc.length===1) d.account=acc[0];
+  // Mask the entire budget phrase before matching numbers, including when
+  // adjacent to a price. Never remove the numeral 一 on its own.
+  const budgets=find([
+    ...['一般消費','一般性消費','一般預算','一般花費','一般性花費','一般支出','一般性支出','一般'].map(key=>({key,value:'一般花費'})),
+    ...['特支費','特支'].map(key=>({key,value:'特支費'}))
+  ]);
+  if(type==='exp') {
+    const categories=uniq(budgets.map(h=>h.value));
+    if(categories.length>1) throw Error('請選擇一般花費或特支費其中一種');
+    const explicit=categories[0]||'';
+    const matches=cats.filter(h=>!explicit||h.value[0]===explicit);
+    const exact=matches.filter(h=>h.key===norm(h.value[1]));
+    const options=uniq((exact.length?exact:matches).map(h=>JSON.stringify(h.value)));
+    if(options.length===1) [d.category,d.subItem]=JSON.parse(options[0]);
+    else d.category=explicit;
+  }
+  let amounts=s;
+  for(const h of [...pay,...cats,...budgets]) amounts=amounts.slice(0,h.i)+' '.repeat(h.end-h.i)+amounts.slice(h.end);
+  // Remove demonstratives and item counts before extracting prices. Never discard a second price.
+  amounts=amounts.replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1')
+    .replace(/[這那][一1](?:張)?卡/g,' ')
+    .replace(/(?:\d+|[一二兩三四五六七八九十]+)(?:筆|個|張|杯|份|碗|臺|台(?!幣)|支|盒|包|件|組|瓶|顆|雙|本|條|套|片|台車)(?!元)/g,' ');
+  if(/[-負折]|[.點]\d{3}|[0-9]\/|[0-9]成/.test(amounts)) throw Error('請說出最後付款金額');
+  const tokens=amounts.match(/[\d零〇一二兩三四五六七八九十百千萬]+(?:[.點][\d零〇一二兩三四五六七八九]+萬?)?/g)||[];
+  if(!tokens.length) throw Error('找不到金額，請加上價格，例如 375 元');
+  if(tokens.length>1) throw Error('辨識到多個金額（'+tokens.join('、')+'），請保留一個付款金額');
+  d.amount=voiceNumber(tokens[0]);
+  if(!Number.isFinite(d.amount)||d.amount<=0||d.amount>99999999) throw Error('請確認金額，或改用阿拉伯數字');
+  if(type==='exp'){
+    let description=s;
+    for(const h of [...pay,...budgets]) description=description.slice(0,h.i)+' '.repeat(h.end-h.i)+description.slice(h.end);
+    description=description.replace(/(\d),(?=\d{3}(?:\D|$))/g,'$1');
+    // Preserve quantities while dropping the actual price (e.g. 一個袋子一元).
+    description=description.replace(/(?:\d+|[一二兩三四五六七八九十]+)(?:個|張|杯|份|碗|臺|台(?!幣)|支|盒|包|件|組|瓶|顆|雙|本|條|套|片)/g,' ');
+    d.product=voiceProduct(description.replace(tokens[0],' '));
+    const saved=(cfg.learned||[]).find(([item,cat,sub])=>item===d.product && (!budgets.length||budgets[0].value===cat)
+      && Array.isArray(mapping[cat]) && mapping[cat].includes(sub));
+    if(saved) {
+      [,d.category,d.subItem]=saved;
+      d.learned=true;
+    }
+  }
+  d.note=raw.trim();
+  return d;
+}
+
+(function(){
+  const el=id=>document.getElementById(id), line=el('voice-line'), go=el('voice-go'), info=el('voice-result');
+  let serial=0, voiceType='', original='', busy=false;
+  function message(text){info.textContent=text;}
+  let draft=null, picked=false, edited=false;
+  const panel=el('learn-panel'), item=el('learn-item'), enabled=el('learn-on');
+  function resetLearning(){
+    draft=null; picked=false; edited=false;
+    item.value=''; enabled.checked=true; panel.hidden=true;
+  }
+  function keyword(){
+    const s=item.value.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+    return /^[a-z\u3400-\u9fff]{2,24}$/.test(s)?s:'';
+  }
+  function showLearning(){
+    const cat=el('cat').value, sub=el('sub').value;
+    panel.hidden=!picked || !cat || !sub || !!(draft&&draft.category===cat&&draft.subItem===sub);
+    if(panel.hidden)return;
+    if(!edited)item.value=draft?draft.product:voiceProduct(el('note').value);
+    item.disabled=!enabled.checked;
+    el('learn-hint').textContent=!enabled.checked?'只記這一筆。':keyword()?
+      '儲存後，下次「'+keyword()+'」會帶入 '+cat+' › '+sub+'。':
+      '可填 2～24 個中文字或英文字母。留空只記帳。';
+  }
+  el('cat').addEventListener('change',()=>{
+    // sync() populates the list; don't treat its first option as a manual choice.
+    choose('sub','','項目');picked=false;showLearning();
+  });
+  el('sub').addEventListener('change',()=>{picked=true;showLearning();});
+  el('note').addEventListener('input',showLearning);
+  item.addEventListener('input',()=>{edited=true;showLearning();});
+  enabled.addEventListener('change',showLearning);
+  const list=el('learn-list'), rows=el('learn-rows');
+  function loadFailed(){rows.textContent='無法更新，請收合後再試。';}
+  function renderMemory(data){
+    rows.textContent=data.length?'':'還沒有記住的商品。補選分類後儲存即可學習。';
+    for(const [name,cat,sub] of data){
+      const row=document.createElement('div'), b=document.createElement('button');
+      row.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #cde3db;padding:6px 0';
+      row.append(document.createTextNode(name+' · '+cat+' › '+sub));
+      b.type='button';b.textContent='忘記';b.style.cssText='flex:none;background:white;color:#8d3838;border:1px solid #e2caca;border-radius:9px;padding:9px';
+      b.onclick=()=>{
+        if(!confirm('忘記「'+name+'」的分類？原有帳目會保留。'))return;
+        rows.textContent='正在移除…';
+        ledgerApi.run.withSuccessHandler(renderMemory).withFailureHandler(loadFailed).forgetVoiceItem(name);
+      };
+      row.append(b);rows.append(row);
+    }
+  }
+  list.addEventListener('toggle',()=>{
+    if(!list.open)return;
+    rows.textContent='讀取中…';
+    ledgerApi.run.withSuccessHandler(c=>renderMemory(c.learned||[])).withFailureHandler(loadFailed).getVoiceRules();
+  });
+  function choose(id,value,hint) {
+    const s=el(id);
+    if(!value || !Array.from(s.options).some(o=>o.value===value)) {
+      if (!Array.from(s.options).some(o=>!o.value)) s.add(new Option('請選擇'+hint,''),0);
+      s.value=''; return;
+    }
+    s.value=value;
+  }
+  function fill(d) {
+    const t=d.type, prefix={exp:'',inc:'i-',tra:'t-'}[t];
+    if(el(prefix+'amt').value && !confirm('要用這一筆取代尚未儲存的表單嗎？')) return;
+    switchView('view-record');
+    switchTab(t,document.querySelectorAll('.custom-tab-btn')[['exp','inc','tra'].indexOf(t)]);
+    el(prefix+'date').value=d.date;
+    el(prefix+'amt').value=String(d.amount);
+    setCur(t,d.currency);
+    if(t==='exp'){
+      resetLearning();draft=d;
+      choose('cat',d.category,'分類'); sync(); choose('sub',d.subItem,'項目');
+      el('note').value=d.note;
+    }
+    if(t==='inc') el('i-src').value=d.source;
+    if(t==='tra'){choose('t-f',d.fromAccount,'轉出帳戶');choose('t-t',d.toAccount,'轉入帳戶');}
+    else choose(prefix+'acc',d.account,'帳戶');
+    voiceType=t; original=line.value;
+    const checks=t==='exp'?['cat','sub','acc']:t==='inc'?['i-acc']:['t-f','t-t'];
+    const missing=checks.some(id=>!el(id).value);
+    message([d.date, {exp:'支出',inc:'收入',tra:'轉帳'}[t],d.currency,d.amount].join(' ')+'　'+(missing?'請補選下方空白欄位。':'請核對下方欄位。')+'尚未儲存。');
+    if(d.learned)message('已套用「'+d.product+'」的分類。'+info.textContent);
+    line.blur();
+  }
+  function start() {
+    if(busy||isLoading) return;
+    const text=line.value.trim(), request=++serial;
+    if(!text) return message('請先說出金額和項目');
+    busy=true; go.disabled=true; message('正在讀取關鍵字…');
+    function end(){busy=false;go.disabled=false;}
+    ledgerApi.run.withFailureHandler(()=>{end();message('無法讀取「語音辨識設定」，請重試或用手動記帳。');})
+      .withSuccessHandler(cfg=>{
+        end();
+        if(request!==serial) return;
+        try {
+          const accounts=Array.from(el('acc').options,o=>o.value).filter(Boolean);
+          if(!accounts.length||!Object.keys(map).length) return message('帳戶或分類仍在載入，請稍後再按帶入。');
+          fill(voiceParse(text,cfg,map,accounts));
+        } catch(e){message(e.message+'。尚未寫入。');}
+      }).getVoiceRules();
+  }
+  go.onclick=start;
+  line.addEventListener('input',()=>{serial++;message('按「帶入」更新下方表單。');});
+  line.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();start();}});
+  window.voiceCheck=function(t,d){
+    if(t==='exp'&&(!d.category||!d.subItem)){st('請補選分類與項目',true);return false;}
+    if(t==='exp'&&!panel.hidden&&enabled.checked&&item.value.trim()){
+      if(!keyword()){st('請修改商品名稱或取消勾選',true);return false;}
+      d.learnItem=keyword();
+    }
+    if(voiceType!==t) return true;
+    if(original!==line.value && line.value.trim()) {st('語句已修改，請重新帶入',true);return false;}
+    if(/^[\s]*[=+@-]|[<>]/.test(d.note||d.source||'')){st('請修改備註或來源',true);return false;}
+    return confirm([d.date,{exp:'支出',inc:'收入',tra:'帳戶間轉帳紀錄'}[t]+' '+d.currency+' '+d.amount,
+      t==='tra'?d.fromAccount+' → '+d.toAccount:[d.category,d.subItem,d.source,d.account,d.note].filter(Boolean).join(' · '),
+      d.learnItem?'同時記住「'+d.learnItem+'」的分類':'','確認寫入帳本？'].filter(Boolean).join('\n'));
+  };
+  window.voiceSaved=function(t){
+    if(t==='exp'){resetLearning();list.open=false;}
+    if(t===voiceType){voiceType='';line.value='';message('已記帳。可以繼續說下一筆。');}
+  };
+  window.addEventListener('ledger-ready',({detail:hash})=>{
+      if(!/^voice=/.test(hash)) return;
+      switchView('view-record');
+      try {
+        const raw=decodeURIComponent(hash.slice(6).replace(/\+/g,' '));
+        if(!raw.trim()||raw.length>180) throw Error();
+        line.value=raw;
+      }catch(_){message('無法讀取捷徑內容，請重新聽寫。');return;}
+      start();
+  });
+})();
+</script>
+<button type="button" id="logout">登出記帳助手</button>
+    </div>
+  </body>
+</html>
+
+
